@@ -1,0 +1,13 @@
+{
+  "itemGroup.benthosbathos": "Example Mod Tab",
+  "block.benthosbathos.example_block": "Example Block",
+  "item.benthosbathos.example_item": "Example Item",
+
+  "benthosbathos.configuration.title": "Benthos Bathos Configs",
+  "benthosbathos.configuration.section.benthosbathos.common.toml": "Benthos Bathos Configs",
+  "benthosbathos.configuration.section.benthosbathos.common.toml.title": "Benthos Bathos Configs",
+  "benthosbathos.configuration.items": "Item List",
+  "benthosbathos.configuration.logDirtBlock": "Log Dirt Block",
+  "benthosbathos.configuration.magicNumberIntroduction": "Magic Number Text",
+  "benthosbathos.configuration.magicNumber": "Magic Number"
+}
