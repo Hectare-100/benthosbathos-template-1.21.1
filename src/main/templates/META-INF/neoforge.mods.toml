@@ -19,7 +19,7 @@ An addon mod for Iron's Spells 'n Spellbooks.
 #config="${mod_id}.mixins.json"
 
 # 必須前提Mod: NeoForge
-[[dependencies.${mod_id}]]
+[[dependencies.benthosbathos]]
 modId="neoforge"
 type="required"
 versionRange="[${neo_version},)"
@@ -27,7 +27,7 @@ ordering="NONE"
 side="BOTH"
 
 # 必須前提Mod: Minecraft
-[[dependencies.${mod_id}]]
+[[dependencies.benthosbathos]]
 modId="minecraft"
 type="required"
 versionRange="${minecraft_version_range}"
@@ -35,7 +35,7 @@ ordering="NONE"
 side="BOTH"
 
 # 必須前提Mod: Iron's Spells 'n Spellbooks
-[[dependencies.${mod_id}]]
+[[dependencies.benthosbathos]]
 modId="irons_spellbooks"
 type="required"
 versionRange="[1.21.1-3.0.0,)"
