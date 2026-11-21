@@ -9,5 +9,8 @@
   "item.benthosbathos.benthos_upgrade_orb": "ベントスアップグレードオーブ",
 
   "spell.benthosbathos.abyssal_pressure": "海淵の重圧",
-  "spell.benthosbathos.abyssal_pressure.guide": "深海の水圧を現象させ、範囲内の敵を押しつぶす。"
+  "spell.benthosbathos.abyssal_pressure.guide": "深海の水圧を現象させ、範囲内の敵を押しつぶす。",
+
+  "spell.benthosbathos.trench_torrent": "海溝の急流",
+  "spell.benthosbathos.trench_torrent.guide": "視線先のブロックを起点に、奥側の立方体範囲にある液体をすべて空気に置き換える。置き換えた割合に応じて消費マナが回復し、100%置き換えると消費マナが全額返還される。"
 }

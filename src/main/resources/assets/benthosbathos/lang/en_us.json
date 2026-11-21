@@ -12,6 +12,9 @@
   "item.benthosbathos.benthos_upgrade_orb": "Benthos Upgrade Orb",
 
   "spell.benthosbathos.abyssal_pressure": "Abyssal Pressure",
-  "spell.benthosbathos.abyssal_pressure.guide": "Condenses abyssal water pressure around the caster, crushing nearby enemies with damage, Slowness, Weakness, and Darkness."
+  "spell.benthosbathos.abyssal_pressure.guide": "Condenses abyssal water pressure around the caster, crushing nearby enemies with damage, Slowness, Weakness, and Darkness.",
+
+  "spell.benthosbathos.trench_torrent": "Trench Torrent",
+  "spell.benthosbathos.trench_torrent.guide": "Replaces all tagged fluids in a cubic area beyond the targeted block with air. Refunds mana proportional to the percentage of blocks replaced, up to 100%."
 
 }
