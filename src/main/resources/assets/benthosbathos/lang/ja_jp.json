@@ -1,0 +1,13 @@
+{
+  "itemGroup.benthosbathos": "ベントスバトス",
+  "school.benthosbathos.benthos_bathos": "ベントスバトス",
+  "attribute.benthosbathos.benthos_spell_power": "ベントスバトス魔法威力",
+  "attribute.benthosbathos.benthos_magic_resist": "ベントスバトス魔法耐性",
+
+  "item.benthosbathos.abyss_fish": "アビスフィッシュ",
+  "item.benthosbathos.benthos_rune": "ベントスルーン",
+  "item.benthosbathos.benthos_upgrade_orb": "ベントスアップグレードオーブ",
+
+  "spell.benthosbathos.abyssal_pressure": "海淵の重圧",
+  "spell.benthosbathos.abyssal_pressure.guide": "深海の水圧を現象させ、範囲内の敵を押しつぶす。"
+}

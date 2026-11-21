@@ -1,13 +1,17 @@
 {
-  "itemGroup.benthosbathos": "Example Mod Tab",
-  "block.benthosbathos.example_block": "Example Block",
-  "item.benthosbathos.example_item": "Example Item",
+  "school.benthosbathos.benthos_bathos": "Benthos Bathos",
+  "attribute.benthosbathos.benthos_spell_power": "Benthos Bathos Spell Power",
+  "attribute.benthosbathos.benthos_magic_resist": "Benthos Bathos Magic Resist",
 
-  "benthosbathos.configuration.title": "Benthos Bathos Configs",
-  "benthosbathos.configuration.section.benthosbathos.common.toml": "Benthos Bathos Configs",
-  "benthosbathos.configuration.section.benthosbathos.common.toml.title": "Benthos Bathos Configs",
-  "benthosbathos.configuration.items": "Item List",
-  "benthosbathos.configuration.logDirtBlock": "Log Dirt Block",
-  "benthosbathos.configuration.magicNumberIntroduction": "Magic Number Text",
-  "benthosbathos.configuration.magicNumber": "Magic Number"
+  "item.benthosbathos.abyss_fish": "Abyss Fish",
+  "item.benthosbathos.benthos_rune": "Benthos Rune",
+  "item.benthosbathos.benthos_upgrade_orb": "Benthos Upgrade Orb",
+
+  "item.benthosbathos.abyss_fish": "Abyss Fish",
+  "item.benthosbathos.benthos_rune": "Benthos Rune",
+  "item.benthosbathos.benthos_upgrade_orb": "Benthos Upgrade Orb",
+
+  "spell.benthosbathos.abyssal_pressure": "Abyssal Pressure",
+  "spell.benthosbathos.abyssal_pressure.guide": "Condenses abyssal water pressure around the caster, crushing nearby enemies with damage, Slowness, Weakness, and Darkness."
+
 }

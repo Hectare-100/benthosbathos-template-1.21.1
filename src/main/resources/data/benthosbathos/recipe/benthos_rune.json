@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "FFF",
+    "FRF",
+    "FFF"
+  ],
+  "key": {
+    "R": {
+      "item": "irons_spellbooks:blank_rune"
+    },
+    "F": {
+      "item": "benthosbathos:abyss_fish"
+    }
+  },
+  "result": {
+    "id": "benthosbathos:benthos_rune",
+    "count": 1
+  }
+}

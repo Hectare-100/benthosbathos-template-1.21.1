@@ -1,0 +1,9 @@
+{
+  "attribute": "benthosbathos:benthos_spell_power",
+  "amount": 0.15,
+  "operation": "add_multiplied_base",
+  "containerItem": {
+    "id": "benthosbathos:benthos_upgrade_orb",
+    "count": 1
+  }
+}
