@@ -3,10 +3,7 @@ package net.hectare100.benthosbathos;
 import com.mojang.logging.LogUtils;
 import io.redspace.ironsspellbooks.api.registry.SchoolRegistry;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
-import net.hectare100.benthosbathos.registry.ModAttributes;
-import net.hectare100.benthosbathos.registry.ModItems;
-import net.hectare100.benthosbathos.registry.ModSchools;
-import net.hectare100.benthosbathos.registry.ModSpells;
+import net.hectare100.benthosbathos.registry.*;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
@@ -44,7 +41,9 @@ public class BenthosBathos {
     public BenthosBathos(IEventBus modEventBus, ModContainer modContainer) {
         // 各レジスタの登録
         ModItems.register(modEventBus);
+        ModEntities.register(modEventBus);
         ModAttributes.register(modEventBus);
+        ModEffects.register(modEventBus);
         ModSchools.register(modEventBus);
         ModSpells.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);

@@ -12,5 +12,30 @@
   "spell.benthosbathos.abyssal_pressure.guide": "深海の水圧を現象させ、範囲内の敵を押しつぶす。",
 
   "spell.benthosbathos.trench_torrent": "海溝の急流",
-  "spell.benthosbathos.trench_torrent.guide": "視線先のブロックを起点に、奥側の立方体範囲にある液体をすべて空気に置き換える。置き換えた割合に応じて消費マナが回復し、100%置き換えると消費マナが全額返還される。"
+  "spell.benthosbathos.trench_torrent.guide": "視線先のブロックを起点に、液体を空気に置き換える。置き換えた割合に応じて消費マナが回復し、100%置き換えると消費マナが全額返還される。",
+
+  "spell.benthosbathos.torrent_of_life": "生命の激流",
+  "spell.benthosbathos.torrent_of_life.guide": "無数の魚を召喚し、前方に激流のように放つ。レベルが上がるほど範囲と放出数が爆発的に増加する。",
+  "entity.benthosbathos.small_fish": "小さな魚",
+
+  "spell.benthosbathos.abyssal_duelist": "深淵の決闘者",
+  "spell.benthosbathos.abyssal_duelist.guide": "深淵からメカジキを召喚する。メカジキは自立して数回攻撃を与える。",
+  "entity.benthosbathos.swordfish_duelist": "深淵の決闘者",
+
+  "spell.benthosbathos.phantasmal_light_axis": "幻想の光軸",
+  "spell.benthosbathos.phantasmal_light_axis.guide": "詠唱後、周囲を浮遊する海月を一斉に召喚する。海月は周囲の敵へ照準を合わせ、低速追尾する光線を照射する。",
+  "entity.benthosbathos.phantasmal_jellyfish": "幻想の海月",
+
+  "spell.benthosbathos.implosion_collapse": "爆縮崩壊",
+  "spell.benthosbathos.implosion_collapse.guide": "バウンドしながら膨張する低速の泡を放つ。接触した標的を泡に巻き込んで運び、限界サイズを超えると急速に収縮し、強烈な吹き飛ばしを伴う大爆発を起こす。",
+  "entity.benthosbathos.implosion_bubble": "爆縮の泡",
+
+  "spell.benthosbathos.abyssal_blessing": "海淵の祝福",
+  "spell.benthosbathos.abyssal_blessing.guide": "海淵の加護を授かり、水中呼吸・コンジットパワー・イルカの好意と同等の効果を得る。陸上で窒息する可能性が発生するが水に触れて回復する。",
+  "spell.benthosbathos.true_turtle_master": "真のタートルマスター",
+  "spell.benthosbathos.true_turtle_master.guide": "甲羅の奥義を身に宿す。効果時間中にスニークとジャンプを同時に押し、そのままスニークし続けている間は鉄壁の構えを得る。",
+
+  "effect.benthosbathos.abyssal_blessing": "海淵の祝福",
+  "effect.benthosbathos.true_turtle_master": "真のタートルマスター"
+
 }

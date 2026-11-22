@@ -28,4 +28,26 @@ public class BenthosBathosClient {
         BenthosBathos.LOGGER.info("HELLO FROM CLIENT SETUP");
         BenthosBathos.LOGGER.info("MINECRAFT NAME >> {}", Minecraft.getInstance().getUser().getName());
     }
+    @SubscribeEvent
+    public static void registerRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(
+                net.hectare100.benthosbathos.registry.ModEntities.SMALL_FISH.get(),
+                net.hectare100.benthosbathos.client.SmallFishRenderer::new
+        );
+        event.registerEntityRenderer(
+                net.hectare100.benthosbathos.registry.ModEntities.SWORDFISH_DUELIST.get(),
+                net.hectare100.benthosbathos.client.SwordfishDuelistRenderer::new
+        );
+        event.registerEntityRenderer(
+                net.hectare100.benthosbathos.registry.ModEntities.PHANTASMAL_JELLYFISH.get(),
+                net.hectare100.benthosbathos.client.PhantasmalJellyfishRenderer::new
+        );
+        event.registerEntityRenderer(
+                net.hectare100.benthosbathos.registry.ModEntities.IMPLOSION_BUBBLE.get(),
+                net.hectare100.benthosbathos.client.ImplosionBubbleRenderer::new
+        );
+
+    }
 }
+
+
