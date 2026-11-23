@@ -36,6 +36,8 @@
   "spell.benthosbathos.true_turtle_master.guide": "甲羅の奥義を身に宿す。効果時間中にスニークとジャンプを同時に押し、そのままスニークし続けている間は鉄壁の構えを得る。",
 
   "effect.benthosbathos.abyssal_blessing": "海淵の祝福",
-  "effect.benthosbathos.true_turtle_master": "真のタートルマスター"
+  "effect.benthosbathos.true_turtle_master": "真のタートルマスター",
+
+  "item.benthosbathos.null_caster": "ヌルキャスター"
 
 }

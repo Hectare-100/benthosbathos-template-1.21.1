@@ -1,0 +1,90 @@
+package net.hectare100.benthosbathos.registry;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import io.netty.buffer.ByteBuf;
+import net.hectare100.benthosbathos.BenthosBathos;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+public class ModDataComponents {
+    public static final DeferredRegister.DataComponents DATA_COMPONENTS =
+            DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, BenthosBathos.MODID);
+
+    /**
+     * ヌルキャスターの内部状態データ
+     * mode: 0 = 杖(STAFF), 1 = 大剣(GREATSWORD), 2 = 解除後バフ中(BUFF)
+     */
+    public record NullCasterData(
+            int mode,
+            double consumedMana,
+            double hitPoints,
+            double maxHitPoints,
+            int buffTicksRemaining,
+            int buffMaxTicks,
+            boolean paused,
+            long animStartGameTime,
+            boolean animReverse
+    ) {
+        public static final NullCasterData DEFAULT = new NullCasterData(
+                0, 0.0, 0.0, 0.0, 0, 0, false, -1000L, false
+        );
+
+        public static final Codec<NullCasterData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.INT.fieldOf("mode").forGetter(NullCasterData::mode),
+                Codec.DOUBLE.fieldOf("consumed_mana").forGetter(NullCasterData::consumedMana),
+                Codec.DOUBLE.fieldOf("hit_points").forGetter(NullCasterData::hitPoints),
+                Codec.DOUBLE.fieldOf("max_hit_points").forGetter(NullCasterData::maxHitPoints),
+                Codec.INT.fieldOf("buff_ticks_remaining").forGetter(NullCasterData::buffTicksRemaining),
+                Codec.INT.fieldOf("buff_max_ticks").forGetter(NullCasterData::buffMaxTicks),
+                Codec.BOOL.fieldOf("paused").forGetter(NullCasterData::paused),
+                Codec.LONG.fieldOf("anim_start_game_time").forGetter(NullCasterData::animStartGameTime),
+                Codec.BOOL.fieldOf("anim_reverse").forGetter(NullCasterData::animReverse)
+        ).apply(instance, NullCasterData::new));
+
+        public static final StreamCodec<ByteBuf, NullCasterData> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public NullCasterData decode(ByteBuf buf) {
+                return new NullCasterData(
+                        ByteBufCodecs.VAR_INT.decode(buf),
+                        ByteBufCodecs.DOUBLE.decode(buf),
+                        ByteBufCodecs.DOUBLE.decode(buf),
+                        ByteBufCodecs.DOUBLE.decode(buf),
+                        ByteBufCodecs.VAR_INT.decode(buf),
+                        ByteBufCodecs.VAR_INT.decode(buf),
+                        ByteBufCodecs.BOOL.decode(buf),
+                        ByteBufCodecs.VAR_LONG.decode(buf),
+                        ByteBufCodecs.BOOL.decode(buf)
+                );
+            }
+
+            @Override
+            public void encode(ByteBuf buf, NullCasterData val) {
+                ByteBufCodecs.VAR_INT.encode(buf, val.mode());
+                ByteBufCodecs.DOUBLE.encode(buf, val.consumedMana());
+                ByteBufCodecs.DOUBLE.encode(buf, val.hitPoints());
+                ByteBufCodecs.DOUBLE.encode(buf, val.maxHitPoints());
+                ByteBufCodecs.VAR_INT.encode(buf, val.buffTicksRemaining());
+                ByteBufCodecs.VAR_INT.encode(buf, val.buffMaxTicks());
+                ByteBufCodecs.BOOL.encode(buf, val.paused());
+                ByteBufCodecs.VAR_LONG.encode(buf, val.animStartGameTime());
+                ByteBufCodecs.BOOL.encode(buf, val.animReverse());
+            }
+        };
+    }
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<NullCasterData>> NULL_CASTER_DATA =
+            DATA_COMPONENTS.registerComponentType("null_caster_data", builder -> builder
+                    .persistent(NullCasterData.CODEC)
+                    .networkSynchronized(NullCasterData.STREAM_CODEC)
+            );
+
+    public static void register(IEventBus eventBus) {
+        DATA_COMPONENTS.register(eventBus);
+    }
+}

@@ -9,6 +9,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -34,30 +36,15 @@ public class BenthosBathos {
                     .withTabsAfter(CreativeModeTabs.SPAWN_EGGS)
                     .icon(() -> ModItems.ABYSS_FISH.get().getDefaultInstance())
                     .displayItems((parameters, output) -> {
-                        // 通常アイテム（BlockItem以外）を先頭に表示
-                        ModItems.ITEMS.getEntries().forEach(item -> {
-                            if (!(item.get() instanceof BlockItem)) {
-                                output.accept(item.get());
-                            }
-                        });
-                        ModBlocks.BLOCKS.getEntries().forEach(block -> {
-                            if (!(block.get() instanceof net.minecraft.world.level.block.LiquidBlock)) {
-                                output.accept(block.get());
-                            }
-                        });
-                        // ModBlocks に登録された全ブロックを後ろに並べて表示
-                        ModBlocks.BLOCKS.getEntries().forEach(block -> output.accept(block.get()));
-                    })
-                    .displayItems((parameters, output) -> {
                         // 1. 通常アイテム（BlockItem以外）を先頭に表示
                         ModItems.ITEMS.getEntries().forEach(item -> {
                             if (!(item.get() instanceof BlockItem)) {
                                 output.accept(item.get());
                             }
                         });
-                        // 2. BlockItem を持つブロックだけを表示（BLACK_WATER_BLOCK 等の液体ブロックを除外）
+                        // 2. BlockItem を持つブロックだけを表示（LiquidBlock 等の空アイコンを除外）
                         ModBlocks.BLOCKS.getEntries().forEach(block -> {
-                            if (block.get().asItem() != net.minecraft.world.item.Items.AIR) {
+                            if (!(block.get() instanceof LiquidBlock) && block.get().asItem() != Items.AIR) {
                                 output.accept(block.get());
                             }
                         });
@@ -66,20 +53,27 @@ public class BenthosBathos {
             );
 
     public BenthosBathos(IEventBus modEventBus, ModContainer modContainer) {
-        // 各レジスタの登録
+        // --- 1. 基本要素（アイテム・ブロック・流体・コンポーネント） ---
         ModItems.register(modEventBus);
         ModBlocks.register(modEventBus);
+        ModFluidTypes.register(modEventBus);
+        ModFluids.register(modEventBus);
+        ModDataComponents.register(modEventBus);
+
+        // --- 2. エンティティ本体（EntityType）の登録 ---
         ModEntities.register(modEventBus);
+
+        // --- 3. 魔法システム（属性・エフェクト・魔法学校・スペル）の登録 ---
         ModAttributes.register(modEventBus);
         ModEffects.register(modEventBus);
         ModSchools.register(modEventBus);
         ModSpells.register(modEventBus);
-        ModFluidTypes.register(modEventBus);
-        ModFluids.register(modEventBus);
+
+        // --- 4. クリエイティブタブの登録 ---
         CREATIVE_MODE_TABS.register(modEventBus);
 
+        // ※ ModNetworking は @EventBusSubscriber により自動で MOD イベントバスへ登録されます
         modEventBus.addListener(this::commonSetup);
-
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
     }
 
