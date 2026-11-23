@@ -313,7 +313,7 @@ public class ImplosionBubbleEntity extends Entity {
         }
     }
 
-    // 急速収縮開始：ピッチの高い軽快な爆発音（破裂音）を鳴らし、低密度球状パーティクルを残す
+    // 急速収縮開始：ピッチの高い軽快な爆発音（破裂音）を鳴らし、高密度球状パーティクルを残す
     private void beginImplosionPhase(Vec3 center, float coreShellRadius, float outerShellRadius) {
         this.setPhase(PHASE_IMPLODING);
         this.implosionTicks = 0;
@@ -326,7 +326,8 @@ public class ImplosionBubbleEntity extends Entity {
         if (this.level() instanceof ServerLevel serverLevel) {
             double goldenAngle = Math.PI * (3.0 - Math.sqrt(5.0));
 
-            int outerPoints = Math.round(34 + outerShellRadius * 6);
+            // 外殻パーティクル（密度10倍）
+            int outerPoints = Math.round((34 + outerShellRadius * 6) * 10);
             for (int i = 0; i < outerPoints; i++) {
                 double y = 1.0 - (i / (double) (outerPoints - 1)) * 2.0;
                 double rAtY = Math.sqrt(Math.max(0.0, 1.0 - y * y));
@@ -339,7 +340,8 @@ public class ImplosionBubbleEntity extends Entity {
                 serverLevel.sendParticles(ParticleTypes.END_ROD, px, py, pz, 1, 0.0, 0.0, 0.0, 0.0);
             }
 
-            int corePoints = Math.round(20 + coreShellRadius * 5);
+            // 内殻パーティクル（密度10倍）
+            int corePoints = Math.round((20 + coreShellRadius * 5) * 10);
             for (int i = 0; i < corePoints; i++) {
                 double y = 1.0 - (i / (double) (corePoints - 1)) * 2.0;
                 double rAtY = Math.sqrt(Math.max(0.0, 1.0 - y * y));

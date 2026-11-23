@@ -1,53 +1,98 @@
 package net.hectare100.benthosbathos;
 
+import com.mojang.blaze3d.shaders.FogShape;
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.hectare100.benthosbathos.client.BlackWaterDarknessRenderer;
+import net.hectare100.benthosbathos.client.BlackWaterVisualConfig;
+import net.hectare100.benthosbathos.client.ImplosionBubbleRenderer;
+import net.hectare100.benthosbathos.client.SmallFishRenderer;
+import net.hectare100.benthosbathos.client.SwordfishDuelistRenderer;
+import net.hectare100.benthosbathos.registry.ModEffects;
+import net.hectare100.benthosbathos.registry.ModEntities;
+import net.hectare100.benthosbathos.registry.ModFluidTypes;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.FogRenderer;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
-import net.neoforged.neoforge.client.gui.ConfigurationScreen;
-import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
+import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+import org.joml.Vector3f;
 
-// This class will not load on dedicated servers. Accessing client side code from here is safe.
-@Mod(value = BenthosBathos.MODID, dist = Dist.CLIENT)
-// You can use EventBusSubscriber to automatically register all static methods in the class annotated with @SubscribeEvent
-@EventBusSubscriber(modid = BenthosBathos.MODID, value = Dist.CLIENT)
+import static net.hectare100.benthosbathos.client.BlackWaterVisualConfig.*;
+
+@EventBusSubscriber(modid = "benthosbathos", value = Dist.CLIENT)
 public class BenthosBathosClient {
-    public BenthosBathosClient(ModContainer container) {
-        // Allows NeoForge to create a config screen for this mod's configs.
-        // The config screen is accessed by going to the Mods screen > clicking on your mod > clicking on config.
-        // Do not forget to add translations for your config options to the en_us.json file.
-        container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+
+    @SubscribeEvent
+    public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(ModEntities.SMALL_FISH.get(), SmallFishRenderer::new);
+        event.registerEntityRenderer(ModEntities.SWORDFISH_DUELIST.get(), SwordfishDuelistRenderer::new);
+        event.registerEntityRenderer(ModEntities.IMPLOSION_BUBBLE.get(), ImplosionBubbleRenderer::new);
     }
 
     @SubscribeEvent
-    static void onClientSetup(FMLClientSetupEvent event) {
-        // Some client setup code
-        BenthosBathos.LOGGER.info("HELLO FROM CLIENT SETUP");
-        BenthosBathos.LOGGER.info("MINECRAFT NAME >> {}", Minecraft.getInstance().getUser().getName());
-    }
-    @SubscribeEvent
-    public static void registerRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
-        event.registerEntityRenderer(
-                net.hectare100.benthosbathos.registry.ModEntities.SMALL_FISH.get(),
-                net.hectare100.benthosbathos.client.SmallFishRenderer::new
-        );
-        event.registerEntityRenderer(
-                net.hectare100.benthosbathos.registry.ModEntities.SWORDFISH_DUELIST.get(),
-                net.hectare100.benthosbathos.client.SwordfishDuelistRenderer::new
-        );
-        event.registerEntityRenderer(
-                net.hectare100.benthosbathos.registry.ModEntities.PHANTASMAL_JELLYFISH.get(),
-                net.hectare100.benthosbathos.client.PhantasmalJellyfishRenderer::new
-        );
-        event.registerEntityRenderer(
-                net.hectare100.benthosbathos.registry.ModEntities.IMPLOSION_BUBBLE.get(),
-                net.hectare100.benthosbathos.client.ImplosionBubbleRenderer::new
-        );
+    public static void onRegisterClientExtensions(RegisterClientExtensionsEvent event) {
+        event.registerFluidType(new IClientFluidTypeExtensions() {
+            @Override
+            public ResourceLocation getStillTexture() {
+                return ModFluidTypes.WATER_STILL_RL;
+            }
 
+            @Override
+            public ResourceLocation getFlowingTexture() {
+                return ModFluidTypes.WATER_FLOWING_RL;
+            }
+
+            @Override
+            public ResourceLocation getOverlayTexture() {
+                return ModFluidTypes.WATER_OVERLAY_RL;
+            }
+
+            @Override
+            public int getTintColor() {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc.gameRenderer != null && BlackWaterDarknessRenderer.isCameraInBlackWater(mc.gameRenderer.getMainCamera())) {
+                    // 液体の中から見上げたときはマット感をなくして透過させる
+                    return BlackWaterVisualConfig.UNDERWATER_SURFACE_TINT_COLOR;
+                }
+                // 外から見るときは完全不透明なマット漆黒
+                return BlackWaterVisualConfig.SURFACE_TINT_COLOR;
+            }
+
+            @Override
+            public Vector3f modifyFogColor(Camera camera, float partialTick, ClientLevel level,
+                                           int renderDistance, float darkenWorldAmount, Vector3f fluidFogColor) {
+                return new Vector3f(BlackWaterVisualConfig.BASE_FOG_COLOR);
+            }
+
+            @Override
+            public void modifyFogRender(Camera camera, FogRenderer.FogMode mode, float renderDistance,
+                                        float partialTick, float nearDistance, float farDistance, FogShape shape) {
+                Player player = Minecraft.getInstance().player;
+                float start = FOG_START_NORMAL;
+                float end = FOG_END_NORMAL;
+
+                if (player != null) {
+                    if (player.hasEffect(ModEffects.ABYSSAL_BLESSING)) {
+                        start = FOG_START_ABYSSAL_BLESSING;
+                        end = FOG_END_ABYSSAL_BLESSING;
+                    } else if (player.hasEffect(MobEffects.NIGHT_VISION)) {
+                        start = FOG_START_NIGHT_VISION;
+                        end = FOG_END_NIGHT_VISION;
+                    }
+                }
+
+                RenderSystem.setShaderFogStart(start);
+                RenderSystem.setShaderFogEnd(end);
+                RenderSystem.setShaderFogShape(FogShape.SPHERE);
+            }
+        }, ModFluidTypes.BLACK_WATER_FLUID_TYPE.get());
     }
 }
-
-

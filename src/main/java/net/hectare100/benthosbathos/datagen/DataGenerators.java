@@ -16,7 +16,8 @@ public class DataGenerators {
         PackOutput packOutput = generator.getPackOutput();
         ExistingFileHelper existingFileHelper = event.getExistingFileHelper();
 
-        // クライアント側リソース（モデル・言語など）の生成を登録
+        // クライアント側リソース（ブロックステート・ブロックモデル・アイテムモデル）の生成を登録
+        generator.addProvider(event.includeClient(), new ModBlockStateProvider(packOutput, existingFileHelper));
         generator.addProvider(event.includeClient(), new ModItemModelProvider(packOutput, existingFileHelper));
     }
 }
