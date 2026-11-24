@@ -2,6 +2,7 @@ package net.hectare100.benthosbathos.registry;
 
 import net.hectare100.benthosbathos.BenthosBathos;
 import net.hectare100.benthosbathos.entity.ImplosionBubbleEntity;
+import net.hectare100.benthosbathos.entity.NullShockwaveEntity;
 import net.hectare100.benthosbathos.entity.PhantasmalJellyfishEntity;
 import net.hectare100.benthosbathos.entity.SmallFishProjectile;
 import net.hectare100.benthosbathos.entity.SwordfishDuelistEntity;
@@ -19,7 +20,6 @@ public class ModEntities {
     public static final DeferredHolder<EntityType<?>, EntityType<SmallFishProjectile>> SMALL_FISH =
             ENTITY_TYPES.register("small_fish", () ->
                     EntityType.Builder.<SmallFishProjectile>of(SmallFishProjectile::new, MobCategory.MISC)
-                            // 横幅 1.35m（モデル平面サイズ）、厚み 0.30m（平面＋少しの厚み）
                             .sized(1.35f, 0.30f)
                             .clientTrackingRange(64)
                             .updateInterval(2)
@@ -53,6 +53,15 @@ public class ModEntities {
                             .build("implosion_bubble")
             );
 
+    public static final DeferredHolder<EntityType<?>, EntityType<NullShockwaveEntity>> NULL_SHOCKWAVE =
+            ENTITY_TYPES.register("null_shockwave", () ->
+                    EntityType.Builder.<NullShockwaveEntity>of(NullShockwaveEntity::new, MobCategory.MISC)
+                            .sized(0.1f, 0.1f)
+                            .clientTrackingRange(64)
+                            .updateInterval(1)
+                            .noSave()
+                            .build("null_shockwave")
+            );
 
     public static void register(IEventBus eventBus) {
         ENTITY_TYPES.register(eventBus);

@@ -1,5 +1,8 @@
 package net.hectare100.benthosbathos.datagen;
 
+// ↓ この行を削除してください
+// import net.hectare100.benthosbathos.worldgen.ModWorldGenProvider;
+
 import net.minecraft.data.DataGenerator;
 import net.minecraft.data.PackOutput;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -16,8 +19,8 @@ public class DataGenerators {
         PackOutput packOutput = generator.getPackOutput();
         ExistingFileHelper existingFileHelper = event.getExistingFileHelper();
 
-        // クライアント側リソース（ブロックステート・ブロックモデル・アイテムモデル）の生成を登録
         generator.addProvider(event.includeClient(), new ModBlockStateProvider(packOutput, existingFileHelper));
         generator.addProvider(event.includeClient(), new ModItemModelProvider(packOutput, existingFileHelper));
+        generator.addProvider(event.includeServer(), new ModWorldGenProvider(packOutput, event.getLookupProvider()));
     }
 }

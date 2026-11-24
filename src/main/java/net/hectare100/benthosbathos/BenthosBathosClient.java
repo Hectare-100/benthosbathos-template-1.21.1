@@ -8,26 +8,46 @@ import net.hectare100.benthosbathos.client.ImplosionBubbleRenderer;
 import net.hectare100.benthosbathos.client.PhantasmalJellyfishRenderer;
 import net.hectare100.benthosbathos.client.SmallFishRenderer;
 import net.hectare100.benthosbathos.client.SwordfishDuelistRenderer;
+import net.hectare100.benthosbathos.client.particle.PaleAquaGlowParticle;
+import net.hectare100.benthosbathos.client.renderer.NullShockwaveRenderer;
+import net.hectare100.benthosbathos.item.NullCasterItem;
+import net.hectare100.benthosbathos.registry.ModDataComponents.NullCasterData;
 import net.hectare100.benthosbathos.registry.ModEffects;
 import net.hectare100.benthosbathos.registry.ModEntities;
 import net.hectare100.benthosbathos.registry.ModFluidTypes;
+import net.hectare100.benthosbathos.registry.ModParticles;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.FogRenderer;
+import net.minecraft.core.SectionPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import org.joml.Vector3f;
+
+import java.util.List;
 
 @EventBusSubscriber(modid = BenthosBathos.MODID, value = Dist.CLIENT)
 public class BenthosBathosClient {
+
+    // 前回tickでカメラが黒い水の中にいたかどうか（入水・出水の切り替わり検知用）
+    private static boolean wasCameraInBlackWater = false;
 
     // =========================================================================
     // 1. カスタムエンティティ（魔法召喚・投射物）のレンダラー登録
@@ -42,10 +62,20 @@ public class BenthosBathosClient {
         event.registerEntityRenderer(ModEntities.IMPLOSION_BUBBLE.get(), ImplosionBubbleRenderer::new);
         // 幻想の光軸（幻想の海月）
         event.registerEntityRenderer(ModEntities.PHANTASMAL_JELLYFISH.get(), PhantasmalJellyfishRenderer::new);
+        // ヌルショックウェーブ
+        event.registerEntityRenderer(ModEntities.NULL_SHOCKWAVE.get(), NullShockwaveRenderer::new);
     }
 
     // =========================================================================
-    // 2. 黒い水（Black Water）のクライアント描画・フォグ拡張登録
+    // 2. カスタムパーティクルのファクトリ登録
+    // =========================================================================
+    @SubscribeEvent
+    public static void registerParticleProviders(RegisterParticleProvidersEvent event) {
+        event.registerSpriteSet(ModParticles.PALE_AQUA_GLOW.get(), PaleAquaGlowParticle.Provider::new);
+    }
+
+    // =========================================================================
+    // 3. 黒い水（Black Water）のクライアント描画・フォグ拡張登録
     // =========================================================================
     @SubscribeEvent
     public static void onRegisterClientExtensions(RegisterClientExtensionsEvent event) {
@@ -105,5 +135,99 @@ public class BenthosBathosClient {
                 RenderSystem.setShaderFogShape(FogShape.SPHERE);
             }
         }, ModFluidTypes.BLACK_WATER_FLUID_TYPE.get());
+    }
+
+    // =========================================================================
+    // 4. 入水・出水の瞬間に周辺チャンクの水面カラーキャッシュを即時更新する
+    // =========================================================================
+    @SubscribeEvent
+    public static void onClientTickPost(ClientTickEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.gameRenderer == null || mc.levelRenderer == null) {
+            wasCameraInBlackWater = false;
+            return;
+        }
+
+        Camera camera = mc.gameRenderer.getMainCamera();
+        boolean isNowInBlackWater = BlackWaterDarknessRenderer.isCameraInBlackWater(camera);
+
+        // 水中に入った瞬間、または外に出た瞬間だけ周囲のチャンクセクションを再描画
+        if (isNowInBlackWater != wasCameraInBlackWater) {
+            wasCameraInBlackWater = isNowInBlackWater;
+            // 海淵の祝福(36ブロック)時の視界範囲もカバーできるよう半径4チャンク(64ブロック)・上下3セクションを更新
+            markSurroundingSectionsDirty(mc, camera.getPosition(), 4, 3);
+        }
+    }
+
+    private static void markSurroundingSectionsDirty(Minecraft mc, Vec3 camPos, int sectionRadius, int verticalRadius) {
+        int centerSecX = SectionPos.blockToSectionCoord(camPos.x);
+        int centerSecY = SectionPos.blockToSectionCoord(camPos.y);
+        int centerSecZ = SectionPos.blockToSectionCoord(camPos.z);
+
+        for (int dx = -sectionRadius; dx <= sectionRadius; dx++) {
+            for (int dy = -verticalRadius; dy <= verticalRadius; dy++) {
+                for (int dz = -sectionRadius; dz <= sectionRadius; dz++) {
+                    mc.levelRenderer.setSectionDirty(
+                            centerSecX + dx,
+                            centerSecY + dy,
+                            centerSecZ + dz
+                    );
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // 5. NullCaster ツールチップ表示のカスタマイズ
+    // =========================================================================
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onItemTooltip(ItemTooltipEvent event) {
+        ItemStack stack = event.getItemStack();
+        if (!(stack.getItem() instanceof NullCasterItem)) return;
+
+        NullCasterData data = NullCasterItem.getData(stack);
+        List<Component> tooltip = event.getToolTip();
+
+        for (int i = 0; i < tooltip.size(); i++) {
+            if (containsAttackDamageAttribute(tooltip.get(i))) {
+                if (data.mode() != NullCasterItem.MODE_GREATSWORD) {
+                    tooltip.set(i, Component.literal(" ")
+                            .append(Component.literal("Null").withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.BOLD))
+                            .append(Component.literal(" "))
+                            .append(Component.translatable("attribute.name.generic.attack_damage").withStyle(ChatFormatting.DARK_GREEN)));
+                } else {
+                    double finalAtk = NullCasterItem.calculateFinalAttackDamage(data);
+                    double bonusAtk = NullCasterItem.calculateBonusAttack(data);
+                    var line = Component.literal(" ")
+                            .append(Component.literal(NullCasterItem.formatCompact(finalAtk) + " ").withStyle(ChatFormatting.DARK_GREEN));
+                    if (bonusAtk > 0.01) {
+                        line = line.append(Component.literal("(+" + NullCasterItem.formatCompact(bonusAtk) + ") ")
+                                .withStyle(ChatFormatting.LIGHT_PURPLE));
+                    }
+                    line = line.append(Component.translatable("attribute.name.generic.attack_damage").withStyle(ChatFormatting.DARK_GREEN));
+                    tooltip.set(i, line);
+                }
+                break;
+            }
+        }
+    }
+
+    private static boolean containsAttackDamageAttribute(Component component) {
+        if (component.getContents() instanceof TranslatableContents tc) {
+            if ("attribute.name.generic.attack_damage".equals(tc.getKey())) {
+                return true;
+            }
+            for (Object arg : tc.getArgs()) {
+                if (arg instanceof Component argComp && containsAttackDamageAttribute(argComp)) {
+                    return true;
+                }
+            }
+        }
+        for (Component sibling : component.getSiblings()) {
+            if (containsAttackDamageAttribute(sibling)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

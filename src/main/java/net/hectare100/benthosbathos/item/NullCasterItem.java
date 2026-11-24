@@ -1,28 +1,26 @@
 package net.hectare100.benthosbathos.item;
 
+import io.redspace.ironsspellbooks.api.events.SpellPreCastEvent;
 import io.redspace.ironsspellbooks.api.magic.MagicData;
-import io.redspace.ironsspellbooks.api.magic.SpellSelectionManager;
 import io.redspace.ironsspellbooks.api.registry.AttributeRegistry;
-import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
-import io.redspace.ironsspellbooks.api.spells.SpellData;
-import io.redspace.ironsspellbooks.api.util.Utils;
+import io.redspace.ironsspellbooks.item.CastingItem;
 import net.hectare100.benthosbathos.BenthosBathos;
 import net.hectare100.benthosbathos.client.item.NullCasterRenderer;
+import net.hectare100.benthosbathos.entity.NullShockwaveEntity;
 import net.hectare100.benthosbathos.registry.ModAttributes;
 import net.hectare100.benthosbathos.registry.ModDataComponents;
 import net.hectare100.benthosbathos.registry.ModDataComponents.NullCasterData;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlotGroup;
@@ -31,12 +29,15 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.level.Level;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import software.bernie.geckolib.animatable.GeoItem;
 import software.bernie.geckolib.animatable.SingletonGeoAnimatable;
 import software.bernie.geckolib.animatable.client.GeoRenderProvider;
@@ -46,40 +47,58 @@ import software.bernie.geckolib.constant.DataTickets;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
-public class NullCasterItem extends Item implements GeoItem {
+@EventBusSubscriber(modid = BenthosBathos.MODID)
+public class NullCasterItem extends CastingItem implements GeoItem {
 
     public static final int MODE_STAFF = 0;
     public static final int MODE_GREATSWORD = 1;
     public static final int MODE_BUFF = 2;
 
-    public static final int TRANSFORM_TICKS = 25; // 1.25秒
+    public static final int TRANSFORM_TICKS = 25; // 変形所要時間: 1.25秒 (25.0 tick)
+
+    // アニメーション制御定数 (20.0 tick = 1.00秒)
+    public static final double STAFF_IDLE_TICK = 0.20;      // 1. 杖アイドル: 0.01秒で固定
+    public static final double TRANSFORM_END_TICK = 25.00;  // 2. 杖→剣移行: 0.00秒〜1.25秒まで正再生
+    public static final double SWORD_IDLE_TICK = 26.00;     // 3. 剣アイドル: 1.30秒で固定
+    public static final double REVERSE_START_TICK = 25.00;  // 4. 剣→杖移行: 1.25秒〜0.00秒まで逆再生
+
     public static final double REQUIRED_MAX_MANA = 666.0;
-    // 大剣展開時の初期マナ消費割合 (34%)
     public static final double INITIAL_BURN_RATIO = 0.34;
-    // 大剣モードの消費マナのベース値：1ティックあたり 0.05
-    public static final double BASE_DRAIN_PER_TICK = 0.05;
-    // 消費マナの増え具合の増減に使う定数係数（13%以下では完全に0に打ち消される）
-    public static final double EXTRA_DRAIN_COEFFICIENT = 2.5;
-    // 攻撃命中時の追加マナ消費（ヒットコスト）倍率
-    public static final double HIT_COST_MULTIPLIER = 0.85;
+
+    // 攻撃力・消耗計算定数
+    public static final double BASE_GREATSWORD_DAMAGE = 1.3;
+    public static final double HIT_GROWTH_EXPONENT = 1.3;
+    public static final double HIT_GROWTH_COEFFICIENT = 0.66;
+    public static final double CARRYOVER_BONUS_RATIO = 0.50;       // 持ち越しhitPのボーナスアタック変換率
+
+    public static final double BASE_DRAIN_PER_TICK = 0.20;         // 基本毎ティック消費量: 0.2
+    public static final double DRAIN_INCREASE_PER_10SEC = 0.25;    // 10秒(200tick)ごとの毎ティック消費増加量: +0.25
+    public static final double TICKS_PER_10SEC = 200.0;
+
+    // 魔力還元（hitPバフ）倍率定数（全魔法威力5倍・マナ再生3倍）
+    public static final double BUFF_POWER_PER_HITP = 0.00175;      // 100 hitP で全魔法威力 +17.5% (15 hitP で +2.625%)
+    public static final double BUFF_REGEN_PER_HITP = 0.00150;      // 100 hitP でマナ再生 +15.0%   (15 hitP で +2.250%)
+    public static final double SPELL_LEVEL_PER_HIT = 0.50;         // ヒット回数 × 0.5（切り捨て）の魔法レベル上乗せ
 
     private static final String MANA_POOL_KEY = "bb_null_mana_pool";
     private static final String BUFF_REM_KEY = "bb_null_buff_rem";
+    private static final String LAST_MANA_KEY = "bb_null_last_mana";
 
+    public static final ResourceLocation GREATSWORD_NO_REGEN_ID =
+            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "null_caster_greatsword_no_regen");
     public static final ResourceLocation BUFF_MANA_REGEN_ID =
             ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "null_caster_buff_mana_regen");
     public static final ResourceLocation BUFF_SPELL_POWER_ID =
             ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "null_caster_buff_spell_power");
-    public static final ResourceLocation BUFF_BENTHOS_POWER_ID =
-            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "null_caster_buff_benthos_power");
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 
-    private static final RawAnimation ANIM_TRANSFORM_HOLD = RawAnimation.begin().thenPlayAndHold("Transform_to_Sword");
+    private static final RawAnimation ANIM_TRANSFORM = RawAnimation.begin().thenLoop("Transform_to_Sword");
 
     private enum VisualAnimPhase {
         IDLE_STAFF,
@@ -88,7 +107,11 @@ public class NullCasterItem extends Item implements GeoItem {
         REVERSING_TO_STAFF
     }
 
-    private final Map<Long, VisualAnimPhase> clientAnimPhases = new ConcurrentHashMap<>();
+    private static class AnimTracker {
+        double baseTick = Double.NaN;
+    }
+
+    private final Map<Long, AnimTracker> clientTrackers = new ConcurrentHashMap<>();
 
     public NullCasterItem(Properties properties) {
         super(properties.attributes(createBaseStaffModifiers()));
@@ -98,7 +121,7 @@ public class NullCasterItem extends Item implements GeoItem {
     private static ItemAttributeModifiers createBaseStaffModifiers() {
         return ItemAttributeModifiers.builder()
                 .add(Attributes.ATTACK_DAMAGE,
-                        new AttributeModifier(BASE_ATTACK_DAMAGE_ID, 4.0, AttributeModifier.Operation.ADD_VALUE),
+                        new AttributeModifier(BASE_ATTACK_DAMAGE_ID, 0.0, AttributeModifier.Operation.ADD_VALUE),
                         EquipmentSlotGroup.MAINHAND)
                 .add(Attributes.ATTACK_SPEED,
                         new AttributeModifier(BASE_ATTACK_SPEED_ID, -2.4, AttributeModifier.Operation.ADD_VALUE),
@@ -139,25 +162,113 @@ public class NullCasterItem extends Item implements GeoItem {
         stack.set(ModDataComponents.NULL_CASTER_DATA.get(), data);
     }
 
-    /**
-     * マナ消費やポイント更新でDataComponentが書き換わっても、
-     * スロット変更でない限り手持ちアイテムの再装備（上下にガクガク動く痙攣）アニメーションを発生させない。
-     */
     @Override
     public boolean shouldCauseReequipAnimation(ItemStack oldStack, ItemStack newStack, boolean slotChanged) {
         return slotChanged;
     }
 
-    // ==================== 使用・変形チャージ＆非スニーク時ISS魔法詠唱 ====================
+    // ==================== スニーク時最優先変形オーバーライド ====================
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onRightClickItemPriority(PlayerInteractEvent.RightClickItem event) {
+        ItemStack stack = event.getItemStack();
+        if (!(stack.getItem() instanceof NullCasterItem)) return;
+
+        Player player = event.getEntity();
+        Level level = event.getLevel();
+        InteractionHand hand = event.getHand();
+        NullCasterData data = getData(stack);
+
+        if (player.isShiftKeyDown()) {
+            InteractionResultHolder<ItemStack> result = handleTransformUse(level, player, hand, stack);
+            event.setCancellationResult(result.getResult());
+            event.setCanceled(true);
+            return;
+        }
+
+        if (data.mode() == MODE_GREATSWORD) {
+            event.setCancellationResult(InteractionResult.PASS);
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onSpellPreCast(SpellPreCastEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+
+        ItemStack mainHand = player.getMainHandItem();
+        ItemStack offHand = player.getOffhandItem();
+        boolean holdingNullCaster = (mainHand.getItem() instanceof NullCasterItem)
+                || (offHand.getItem() instanceof NullCasterItem);
+
+        if (!holdingNullCaster) return;
+
+        if (player.isShiftKeyDown()) {
+            event.setCanceled(true);
+            return;
+        }
+
+        if ((mainHand.getItem() instanceof NullCasterItem && getData(mainHand).mode() == MODE_GREATSWORD)
+                || (offHand.getItem() instanceof NullCasterItem && getData(offHand).mode() == MODE_GREATSWORD)) {
+            event.setCanceled(true);
+        }
+    }
+
+    private static InteractionResultHolder<ItemStack> handleTransformUse(Level level, Player player, InteractionHand hand, ItemStack stack) {
+        if (player.isUsingItem() && player.getUseItem() == stack) {
+            return InteractionResultHolder.consume(stack);
+        }
+
+        NullCasterData data = getData(stack);
+
+        if (data.mode() == MODE_STAFF || data.mode() == MODE_BUFF) {
+            double maxMana = player.getAttributeValue(AttributeRegistry.MAX_MANA);
+            double currentMana = MagicData.getPlayerMagicData(player).getMana();
+
+            if (maxMana < REQUIRED_MAX_MANA || currentMana < maxMana - 0.01) {
+                if (!level.isClientSide) {
+                    player.displayClientMessage(
+                            Component.literal("起動条件未達: 最大マナ666以上 かつ マナ満タンが必要です")
+                                    .withStyle(ChatFormatting.RED), true);
+                    level.playSound(null, player.blockPosition(), SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 0.8f, 0.6f);
+                }
+                return InteractionResultHolder.fail(stack);
+            }
+
+            if (!level.isClientSide) {
+                level.playSound(null, player.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 1.0f, 1.3f);
+            }
+            player.startUsingItem(hand);
+            return InteractionResultHolder.consume(stack);
+
+        } else if (data.mode() == MODE_GREATSWORD) {
+            if (!level.isClientSide) {
+                level.playSound(null, player.blockPosition(), SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(), SoundSource.PLAYERS, 0.9f, 1.1f);
+            }
+            player.startUsingItem(hand);
+            return InteractionResultHolder.consume(stack);
+        }
+
+        return InteractionResultHolder.pass(stack);
+    }
+
+    // ==================== 使用・変形チャージ＆ISS純正詠唱委譲 ====================
 
     @Override
     public int getUseDuration(ItemStack stack, LivingEntity entity) {
-        return 72000;
+        if (entity instanceof Player player && player.isShiftKeyDown()) {
+            return 72000;
+        }
+        return super.getUseDuration(stack, entity);
     }
 
     @Override
     public UseAnim getUseAnimation(ItemStack stack) {
-        return UseAnim.BOW;
+        NullCasterData data = getData(stack);
+        if (data.mode() == MODE_GREATSWORD) {
+            return UseAnim.BOW;
+        }
+        return super.getUseAnimation(stack);
     }
 
     @Override
@@ -165,76 +276,36 @@ public class NullCasterItem extends Item implements GeoItem {
         ItemStack stack = player.getItemInHand(hand);
         NullCasterData data = getData(stack);
 
-        // スニーク中は杖判定をなくし、変形チャージ操作のみを行う
         if (player.isShiftKeyDown()) {
-            if (data.mode() == MODE_STAFF) {
-                double maxMana = player.getAttributeValue(AttributeRegistry.MAX_MANA);
-                double currentMana = MagicData.getPlayerMagicData(player).getMana();
-
-                if (maxMana < REQUIRED_MAX_MANA || currentMana < maxMana - 0.01) {
-                    if (!level.isClientSide) {
-                        player.displayClientMessage(
-                                Component.literal("起動条件未達: 最大マナ666以上 かつ マナ満タンが必要です")
-                                        .withStyle(ChatFormatting.RED), true);
-                        level.playSound(null, player.blockPosition(), SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 0.8f, 0.6f);
-                    }
-                    return InteractionResultHolder.fail(stack);
-                }
-
-                if (!level.isClientSide) {
-                    level.playSound(null, player.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 1.0f, 1.3f);
-                }
-                player.startUsingItem(hand);
-                return InteractionResultHolder.consume(stack);
-
-            } else if (data.mode() == MODE_GREATSWORD) {
-                if (!level.isClientSide) {
-                    level.playSound(null, player.blockPosition(), SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(), SoundSource.PLAYERS, 0.9f, 1.1f);
-                }
-                player.startUsingItem(hand);
-                return InteractionResultHolder.consume(stack);
-            } else {
-                return InteractionResultHolder.pass(stack);
-            }
+            return handleTransformUse(level, player, hand, stack);
         }
 
-        // 大剣モード中は杖判定を持たない
         if (data.mode() == MODE_GREATSWORD) {
             return InteractionResultHolder.pass(stack);
         }
 
-        // 非スニーク かつ 杖状態（MODE_STAFF / MODE_BUFF）：ISSの杖として選択スペルを詠唱
-        SpellSelectionManager selectionManager = new SpellSelectionManager(player);
-        SpellSelectionManager.SelectionOption selection = selectionManager.getSelection();
-        if (selection != null && selection.spellData != SpellData.EMPTY) {
-            AbstractSpell spell = selection.spellData.getSpell();
-            if (spell != null) {
-                if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
-                    Utils.serverSideInitiateCast(serverPlayer);
-                }
-                return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
-            }
-        }
-
-        return InteractionResultHolder.pass(stack);
+        return super.use(level, player, hand);
     }
 
     @Override
     public void onUseTick(Level level, LivingEntity livingEntity, ItemStack stack, int remainingUseDuration) {
-        if (!(livingEntity instanceof Player player)) return;
+        if (!(livingEntity instanceof Player player)) {
+            super.onUseTick(level, livingEntity, stack, remainingUseDuration);
+            return;
+        }
+
+        if (!player.isShiftKeyDown()) {
+            super.onUseTick(level, livingEntity, stack, remainingUseDuration);
+            return;
+        }
 
         int elapsed = getUseDuration(stack, livingEntity) - remainingUseDuration;
         NullCasterData data = getData(stack);
 
-        if (!player.isShiftKeyDown()) {
-            player.stopUsingItem();
-            return;
-        }
-
         if (!level.isClientSide && elapsed <= TRANSFORM_TICKS) {
             int progress = Math.min(20, (elapsed * 20) / TRANSFORM_TICKS);
             String bar = "■".repeat(progress) + "□".repeat(20 - progress);
-            String label = data.mode() == MODE_STAFF ? "大剣展開チャージ" : "マナ強制排出";
+            String label = (data.mode() == MODE_STAFF || data.mode() == MODE_BUFF) ? "大剣展開チャージ" : "マナ強制排出";
             player.displayClientMessage(
                     Component.literal("§b[" + label + "] §3" + bar + " §f" + ((elapsed * 100) / TRANSFORM_TICKS) + "%"),
                     true
@@ -242,35 +313,57 @@ public class NullCasterItem extends Item implements GeoItem {
         }
 
         if (elapsed == TRANSFORM_TICKS && !level.isClientSide) {
-            if (data.mode() == MODE_STAFF) {
+            if (data.mode() == MODE_STAFF || data.mode() == MODE_BUFF) {
                 double maxMana = player.getAttributeValue(AttributeRegistry.MAX_MANA);
                 MagicData magicData = MagicData.getPlayerMagicData(player);
                 double currentMana = magicData.getMana();
 
                 if (maxMana >= REQUIRED_MAX_MANA && currentMana >= maxMana - 0.01) {
-                    // 初期マナ消費を 34% に設定（残り 66%）
+                    var pData = player.getPersistentData();
+
+                    // 持ち越したヒットポイントをボーナスアタックへ加算
+                    double nextBonusAttack = data.bonusAttack();
+                    if (data.mode() == MODE_BUFF) {
+                        int remTicks = (!data.paused() && pData.contains(BUFF_REM_KEY))
+                                ? pData.getInt(BUFF_REM_KEY)
+                                : data.buffTicksRemaining();
+                        double ratio = (double) Math.max(0, remTicks) / Math.max(1, data.buffMaxTicks());
+                        double currentRemainingHp = data.maxHitPoints() * ratio;
+                        double carriedOverHp = currentRemainingHp * CARRYOVER_BONUS_RATIO;
+                        nextBonusAttack += carriedOverHp;
+
+                        pData.remove(BUFF_REM_KEY);
+                        clearBuffModifiers(player);
+                    }
+
+                    // 変形時の初回マナ消費（34%）を実行。消耗蓄積量・基礎攻撃力・経過ティック・ヒット数は変形完了後から開始
                     double burned = currentMana * INITIAL_BURN_RATIO;
                     double remaining66 = currentMana - burned;
                     magicData.setMana((float) remaining66);
 
-                    player.getPersistentData().putDouble(MANA_POOL_KEY, 0.0);
+                    applyGreatswordNoRegenModifier(player);
+                    pData.putDouble(MANA_POOL_KEY, 0.0);
+                    pData.putDouble(LAST_MANA_KEY, remaining66);
 
                     setData(stack, new NullCasterData(
                             MODE_GREATSWORD,
-                            burned,
+                            0.0,
                             0.0,
                             0.0,
                             0,
                             0,
                             false,
                             -1000L,
-                            false
+                            false,
+                            BASE_GREATSWORD_DAMAGE,
+                            0,
+                            nextBonusAttack,
+                            0
                     ));
 
                     level.playSound(null, player.blockPosition(), SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 1.0f, 1.4f);
                     if (level instanceof ServerLevel serverLevel) {
-                        serverLevel.sendParticles(ParticleTypes.GLOW, player.getX(), player.getY() + 1.0, player.getZ(),
-                                45, 0.7, 0.9, 0.7, 0.15);
+                        NullShockwaveEntity.spawnAtPlayer(serverLevel, player, 12, 7.0f);
                     }
                 }
                 player.stopUsingItem();
@@ -282,13 +375,21 @@ public class NullCasterItem extends Item implements GeoItem {
         }
     }
 
-    // ==================== 毎tick処理（1ティック当たり消費＋小数端数プール制御） ====================
+    @Override
+    public void releaseUsing(ItemStack stack, Level level, LivingEntity livingEntity, int timeCharged) {
+        if (livingEntity instanceof Player player && player.isShiftKeyDown()) {
+            return;
+        }
+        super.releaseUsing(stack, level, livingEntity, timeCharged);
+    }
+
+    // ==================== 毎tick処理（一次関数パッシブ消費＋小数端数プール制御） ====================
 
     @Override
     public void inventoryTick(ItemStack stack, Level level, Entity entity, int slotId, boolean isSelected) {
         if (level.isClientSide) return;
 
-        if (level instanceof ServerLevel serverLevel && !playerIsUsingThis(entity, stack)) {
+        if (level instanceof ServerLevel serverLevel && !isTransformingUse(entity, stack)) {
             GeoItem.getOrAssignId(stack, serverLevel);
         }
 
@@ -308,7 +409,9 @@ public class NullCasterItem extends Item implements GeoItem {
                 setData(stack, new NullCasterData(
                         data.mode(), data.consumedMana(), data.hitPoints(), data.maxHitPoints(),
                         data.buffTicksRemaining(), data.buffMaxTicks(), true,
-                        data.animStartGameTime(), data.animReverse()
+                        data.animStartGameTime(), data.animReverse(),
+                        data.currentAttackDamage(), data.swordActiveTicks(), data.bonusAttack(),
+                        data.hitCount()
                 ));
             }
             if (player != null) {
@@ -317,12 +420,22 @@ public class NullCasterItem extends Item implements GeoItem {
             return;
         }
 
-        // ---------- モード1: 大剣モード中（毎ティック計算＋プール変数方式） ----------
+        // ---------- モード1: 大剣モード中 ----------
         if (data.mode() == MODE_GREATSWORD) {
-            clearBuffModifiers(player);
+            removeBuffOnlyModifiers(player);
+            applyGreatswordNoRegenModifier(player);
+
+            var pData = player.getPersistentData();
             MagicData magicData = MagicData.getPlayerMagicData(player);
             double currentMana = magicData.getMana();
-            double maxMana = Math.max(1.0, player.getAttributeValue(AttributeRegistry.MAX_MANA));
+
+            if (pData.contains(LAST_MANA_KEY)) {
+                double lastMana = pData.getDouble(LAST_MANA_KEY);
+                if (currentMana > lastMana) {
+                    currentMana = lastMana;
+                    magicData.setMana((float) currentMana);
+                }
+            }
 
             if (currentMana <= 0.01) {
                 magicData.setMana(0f);
@@ -330,54 +443,66 @@ public class NullCasterItem extends Item implements GeoItem {
                 return;
             }
 
-            if (player.isUsingItem() && player.getUseItem() == stack) {
+            if (isTransformingUse(player, stack)) {
+                pData.putDouble(LAST_MANA_KEY, currentMana);
                 return;
             }
 
-            var pData = player.getPersistentData();
-            double drainThisTick = calculateGreatswordManaDrainPerTick(currentMana, maxMana);
-            double pool = pData.getDouble(MANA_POOL_KEY) + drainThisTick;
+            int activeTicks = data.swordActiveTicks();
+            double passiveDrainThisTick = calculatePassiveDrainRate(activeTicks);
+            double pool = pData.getDouble(MANA_POOL_KEY) + passiveDrainThisTick;
+            int nextActiveTicks = activeTicks + 1;
 
+            double newConsumed = data.consumedMana();
             if (pool >= 1.0) {
                 int wholeDrain = (int) Math.floor(pool);
                 double remainderPool = pool - wholeDrain;
                 pData.putDouble(MANA_POOL_KEY, remainderPool);
 
                 double actualDrain = Math.min(currentMana, (double) wholeDrain);
-                magicData.setMana((float) Math.max(0.0, currentMana - actualDrain));
-                double newConsumed = data.consumedMana() + actualDrain;
+                double nextMana = Math.max(0.0, currentMana - actualDrain);
+                magicData.setMana((float) nextMana);
+                pData.putDouble(LAST_MANA_KEY, nextMana);
 
-                NullCasterData updated = new NullCasterData(
-                        MODE_GREATSWORD,
-                        newConsumed,
-                        data.hitPoints(),
-                        data.hitPoints(),
-                        0,
-                        0,
-                        false,
-                        data.animStartGameTime(),
-                        data.animReverse()
-                );
-                setData(stack, updated);
-
-                double currentAtk = calculateGreatswordAttackDamage(player, updated);
-                player.displayClientMessage(
-                        Component.literal(String.format("§b[大剣展開] §f攻撃力: §a%.1f §7| §f消費マナ: §3%.0f §7| §f蓄積Pt: §e%.0f",
-                                currentAtk, newConsumed, data.hitPoints())),
-                        true
-                );
+                newConsumed += actualDrain;
+                pool = remainderPool;
             } else {
                 pData.putDouble(MANA_POOL_KEY, pool);
-
-                double currentAtk = calculateGreatswordAttackDamage(player, data);
-                player.displayClientMessage(
-                        Component.literal(String.format("§b[大剣展開] §f攻撃力: §a%.1f §7| §f消費マナ: §3%.0f §7| §f蓄積Pt: §e%.0f",
-                                currentAtk, data.consumedMana(), data.hitPoints())),
-                        true
-                );
+                pData.putDouble(LAST_MANA_KEY, currentMana);
             }
+
+            NullCasterData updated = new NullCasterData(
+                    MODE_GREATSWORD,
+                    newConsumed,
+                    data.hitPoints(),
+                    data.hitPoints(),
+                    0,
+                    0,
+                    false,
+                    data.animStartGameTime(),
+                    data.animReverse(),
+                    data.currentAttackDamage(),
+                    nextActiveTicks,
+                    data.bonusAttack(),
+                    data.hitCount()
+            );
+            setData(stack, updated);
+
+            double baseAtk = updated.currentAttackDamage();
+            double bonusAtk = calculateBonusAttack(updated);
+            double nextPassiveRate = calculatePassiveDrainRate(nextActiveTicks);
+            double activeHitCost = calculateActiveHitManaCost(baseAtk, nextPassiveRate);
+            double totalAccumulatedDisplay = newConsumed + pool;
+
+            player.displayClientMessage(
+                    buildGreatswordActionBar(baseAtk, bonusAtk, totalAccumulatedDisplay, nextPassiveRate, activeHitCost, updated.hitPoints(), updated.hitCount()),
+                    true
+            );
             return;
         }
+
+        clearGreatswordNoRegenModifier(player);
+        player.getPersistentData().remove(LAST_MANA_KEY);
 
         // ---------- モード2: 解除後一時強化バフ中 ----------
         if (data.mode() == MODE_BUFF) {
@@ -401,7 +526,7 @@ public class NullCasterItem extends Item implements GeoItem {
             int nextRemaining = remaining - 1;
             pData.putInt(BUFF_REM_KEY, nextRemaining);
 
-            if (!player.isUsingItem() && (nextRemaining % 20 == 0 || data.paused())) {
+            if (!isTransformingUse(player, stack) && (nextRemaining % 20 == 0 || data.paused())) {
                 double ratio = (double) nextRemaining / Math.max(1, data.buffMaxTicks());
                 double remainingHpDisplay = data.maxHitPoints() * ratio;
 
@@ -414,16 +539,24 @@ public class NullCasterItem extends Item implements GeoItem {
                         data.buffMaxTicks(),
                         false,
                         data.animStartGameTime(),
-                        data.animReverse()
+                        data.animReverse(),
+                        BASE_GREATSWORD_DAMAGE,
+                        0,
+                        0.0,
+                        data.hitCount()
                 ));
             }
 
-            if (nextRemaining % 10 == 0 && !player.isUsingItem()) {
+            if (nextRemaining % 10 == 0 && !isTransformingUse(player, stack)) {
                 double sec = nextRemaining / 20.0;
                 double ratio = (double) nextRemaining / Math.max(1, data.buffMaxTicks());
+                double remHp = data.maxHitPoints() * ratio;
+                int bonusSpellLv = calculateBonusSpellLevel(data.hitCount());
                 player.displayClientMessage(
-                        Component.literal(String.format("§3[魔力還元] §b残時間: %.1fs §7(残Pt: %.0f / %.0f)",
-                                sec, data.maxHitPoints() * ratio, data.maxHitPoints())),
+                        Component.literal(String.format(Locale.ROOT, "§3[魔力還元] §b残%.1fs §7| §fhitP:§e%s §7(威力+%.0f%% / §d魔法Lv+%d§7)",
+                                sec, formatCompact(remHp),
+                                data.maxHitPoints() * BUFF_POWER_PER_HITP * 100.0,
+                                bonusSpellLv)),
                         true
                 );
             }
@@ -434,59 +567,147 @@ public class NullCasterItem extends Item implements GeoItem {
         clearBuffModifiers(player);
     }
 
-    private static boolean playerIsUsingThis(Entity entity, ItemStack stack) {
-        return entity instanceof Player p && p.isUsingItem() && p.getUseItem() == stack;
+    /**
+     * 横幅を抑えるコンパクト数値フォーマッタ（K / M / B 短縮表記）
+     */
+    public static String formatCompact(double value) {
+        double abs = Math.abs(value);
+        if (abs >= 1_000_000_000.0) {
+            return String.format(Locale.ROOT, "%.2fB", value / 1_000_000_000.0);
+        } else if (abs >= 1_000_000.0) {
+            return String.format(Locale.ROOT, "%.2fM", value / 1_000_000.0);
+        } else if (abs >= 10_000.0) {
+            return String.format(Locale.ROOT, "%.1fK", value / 1_000.0);
+        } else if (abs >= 1_000.0) {
+            return String.format(Locale.ROOT, "%.2fK", value / 1_000.0);
+        } else if (abs >= 100.0) {
+            return String.format(Locale.ROOT, "%.0f", value);
+        } else {
+            return String.format(Locale.ROOT, "%.1f", value);
+        }
     }
 
-    public static double calculateGreatswordManaDrainPerTick(double currentMana, double maxMana) {
-        double baseDrain = BASE_DRAIN_PER_TICK;
-        double pct = Mth.clamp(currentMana / Math.max(1.0, maxMana), 0.0, 1.0);
-        double extraDrain = 0.0;
-        if (pct > 0.13) {
-            double excess = (pct - 0.13) / 0.87;
-            extraDrain = EXTRA_DRAIN_COEFFICIENT * Math.pow(excess, 1.2);
+    private static Component buildGreatswordActionBar(double baseAtk, double bonusAtk, double accumulatedDrain,
+                                                      double passivePerTick, double activeHitCost, double hitPoints, int hitCount) {
+        var msg = Component.literal("§b[大剣] §fATK:")
+                .append(Component.literal("§a" + formatCompact(baseAtk)));
+
+        if (bonusAtk > 0.01) {
+            msg = msg.append(Component.literal("§d(+" + formatCompact(bonusAtk) + ")"));
         }
-        return baseDrain + extraDrain;
+
+        int bonusSpellLv = calculateBonusSpellLevel(hitCount);
+
+        return msg
+                .append(Component.literal(" §7| §f消耗:"))
+                .append(Component.literal("§3" + formatCompact(accumulatedDrain)))
+                .append(Component.literal(" §7| §fP:"))
+                .append(formatDrainRateComponent(passivePerTick))
+                .append(Component.literal(" §fA:"))
+                .append(Component.literal("§c" + formatCompact(activeHitCost)))
+                .append(Component.literal(" §7| §fhitP:"))
+                .append(Component.literal("§e" + formatCompact(hitPoints)))
+                .append(Component.literal(" §7(§d+Lv." + bonusSpellLv + "§7)"));
     }
 
-    public static double calculateGreatswordAttackDamage(LivingEntity attacker, NullCasterData data) {
-        double baseBladeDamage = 8.0;
-        double manaScale = Math.pow(Math.max(0.0, data.consumedMana()), 0.42) * 1.35;
+    private static Component formatDrainRateComponent(double rawDrainPerTick) {
+        double multiplier = rawDrainPerTick / BASE_DRAIN_PER_TICK;
+        float danger = (float) Mth.clamp((multiplier - 1.0) / 8.0, 0.0, 1.0);
 
-        double potentialMultiplier = 1.0;
-        if (attacker != null) {
-            double maxMana = attacker.getAttributeValue(AttributeRegistry.MAX_MANA);
-            double benthosPower = attacker.getAttributeValue(ModAttributes.BENTHOS_SPELL_POWER);
-            double spellPower = attacker.getAttributeValue(AttributeRegistry.SPELL_POWER);
-            double manaPotential = Math.max(0.0, (maxMana - 666.0) / 1000.0) * 0.28;
-            potentialMultiplier = 1.0
-                    + manaPotential
-                    + Math.max(0.0, (benthosPower - 1.0) * 0.45)
-                    + Math.max(0.0, (spellPower - 1.0) * 0.30);
+        int r;
+        int g;
+        int b;
+        if (danger < 0.45f) {
+            float t = danger / 0.45f;
+            r = Mth.lerpInt(t, 0x55, 0xFF);
+            g = Mth.lerpInt(t, 0xFF, 0xE6);
+            b = Mth.lerpInt(t, 0xAA, 0x33);
+        } else {
+            float t = (danger - 0.45f) / 0.55f;
+            r = 0xFF;
+            g = Mth.lerpInt(t, 0xE6, 0x1A);
+            b = Mth.lerpInt(t, 0x33, 0x1A);
         }
+        int rgb = (r << 16) | (g << 8) | b;
+        boolean highDanger = multiplier >= 6.0;
 
-        return (baseBladeDamage + manaScale) * potentialMultiplier;
+        return Component.literal(String.format(Locale.ROOT, "%.2f/t", rawDrainPerTick))
+                .withStyle(style -> style.withColor(rgb).withBold(highDanger));
+    }
+
+    private static boolean isTransformingUse(Entity entity, ItemStack stack) {
+        return entity instanceof Player p && p.isShiftKeyDown() && p.isUsingItem() && p.getUseItem() == stack;
+    }
+
+    /**
+     * 基本の消耗量増加関数（パッシブ：ティック当たりのマナ消費）
+     * 初期値 0.2/tick、10秒(200tick)ごとに +0.25 増加する一次関数
+     */
+    public static double calculatePassiveDrainRate(int swordActiveTicks) {
+        int ticks = Math.max(0, swordActiveTicks);
+        return BASE_DRAIN_PER_TICK + DRAIN_INCREASE_PER_10SEC * (ticks / TICKS_PER_10SEC);
+    }
+
+    /**
+     * 攻撃命中時のアクティブ消費マナ: [基礎攻撃力^2] × [消耗量増加関数^2]
+     * ※ボーナスアタックはここには含まれない
+     */
+    public static double calculateActiveHitManaCost(double baseAttackDamage, double passiveDrainRate) {
+        return (baseAttackDamage * baseAttackDamage) * (passiveDrainRate * passiveDrainRate);
+    }
+
+    /**
+     * 攻撃命中時の基礎攻撃力成長式: [現在の基礎攻撃力] + [(現在の基礎攻撃力^1.3) × 0.66]
+     */
+    public static double calculateNextAttackDamage(double currentAttackDamage) {
+        double base = Math.max(BASE_GREATSWORD_DAMAGE, currentAttackDamage);
+        return base + (Math.pow(base, HIT_GROWTH_EXPONENT) * HIT_GROWTH_COEFFICIENT);
+    }
+
+    /**
+     * 持ち越しhitPから蓄積されたボーナスアタック値（計算終了後の最終値に加算される）
+     */
+    public static double calculateBonusAttack(NullCasterData data) {
+        return Math.max(0.0, data.bonusAttack());
+    }
+
+    /**
+     * ボーナスアタックを最後に加算した最終攻撃力
+     */
+    public static double calculateFinalAttackDamage(NullCasterData data) {
+        return Math.max(BASE_GREATSWORD_DAMAGE, data.currentAttackDamage()) + calculateBonusAttack(data);
+    }
+
+    /**
+     * ヒット回数の 0.5 倍切り捨てによる魔法レベル上乗せ量
+     */
+    public static int calculateBonusSpellLevel(int hitCount) {
+        return (int) Math.floor(Math.max(0, hitCount) * SPELL_LEVEL_PER_HIT);
     }
 
     private static void finishGreatswordMode(Level level, Player player, ItemStack stack, NullCasterData data, boolean fromManualDischarge) {
         double hp = data.hitPoints();
-        player.getPersistentData().remove(MANA_POOL_KEY);
+        var pData = player.getPersistentData();
+        pData.remove(MANA_POOL_KEY);
+        pData.remove(LAST_MANA_KEY);
+        clearGreatswordNoRegenModifier(player);
         level.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.2f, 0.8f);
 
         long reverseStart = fromManualDischarge ? -1000L : level.getGameTime();
         boolean playReverse = !fromManualDischarge;
 
         if (hp <= 0.5) {
-            player.getPersistentData().remove(BUFF_REM_KEY);
+            pData.remove(BUFF_REM_KEY);
             setData(stack, new NullCasterData(
-                    MODE_STAFF, 0.0, 0.0, 0.0, 0, 0, false, reverseStart, playReverse
+                    MODE_STAFF, 0.0, 0.0, 0.0, 0, 0, false, reverseStart, playReverse, BASE_GREATSWORD_DAMAGE, 0, 0.0, 0
             ));
-            player.displayClientMessage(Component.literal("§7[ヌルキャスター] 大剣モード解除（蓄積ポイントなし）"), true);
+            player.displayClientMessage(Component.literal("§7[ヌルキャスター] 大剣モード解除（累計hitPなし）"), true);
             return;
         }
 
         int durationTicks = Math.max(200, (int) ((10.0 + hp * 0.15) * 20.0));
-        player.getPersistentData().putInt(BUFF_REM_KEY, durationTicks);
+        int bonusSpellLv = calculateBonusSpellLevel(data.hitCount());
+        pData.putInt(BUFF_REM_KEY, durationTicks);
         setData(stack, new NullCasterData(
                 MODE_BUFF,
                 0.0,
@@ -496,31 +717,57 @@ public class NullCasterItem extends Item implements GeoItem {
                 durationTicks,
                 false,
                 reverseStart,
-                playReverse
+                playReverse,
+                BASE_GREATSWORD_DAMAGE,
+                0,
+                0.0,
+                data.hitCount()
         ));
 
         player.displayClientMessage(
-                Component.literal(String.format("§b[魔力還元発動] §f蓄積Pt: §e%.0f §7→ §3真名再生＆魔法威力強化 (%.1f秒)",
-                        hp, durationTicks / 20.0)),
+                Component.literal(String.format(Locale.ROOT, "§b[魔力還元] §fhitP:§e%s §7→ §3全魔法威力+%.0f%% / 再生+%.0f%% / §d魔法Lv+%d §7(%.1fs)",
+                        formatCompact(hp),
+                        hp * BUFF_POWER_PER_HITP * 100.0,
+                        hp * BUFF_REGEN_PER_HITP * 100.0,
+                        bonusSpellLv,
+                        durationTicks / 20.0)),
                 true
         );
     }
 
-    // ==================== 属性バフ適用・安全解除 ====================
+    // ==================== 属性バフ適用・安全解除（全魔法威力増加＋マナ再生） ====================
+
+    public static void applyGreatswordNoRegenModifier(Player player) {
+        AttributeInstance instance = player.getAttribute(AttributeRegistry.MANA_REGEN);
+        if (instance == null) return;
+        AttributeModifier existing = instance.getModifier(GREATSWORD_NO_REGEN_ID);
+        if (existing == null || Math.abs(existing.amount() + 1.0) > 0.00001) {
+            instance.removeModifier(GREATSWORD_NO_REGEN_ID);
+            instance.addTransientModifier(new AttributeModifier(
+                    GREATSWORD_NO_REGEN_ID, -1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        }
+    }
+
+    public static void clearGreatswordNoRegenModifier(Player player) {
+        removeModifierIfPresent(player, AttributeRegistry.MANA_REGEN, GREATSWORD_NO_REGEN_ID);
+    }
 
     public static void applyBuffModifiers(Player player, double hitPoints) {
-        double powerBonus = hitPoints * 0.000125;
-        double regenBonus = hitPoints * 0.000250;
+        double powerBonus = hitPoints * BUFF_POWER_PER_HITP;
+        double regenBonus = hitPoints * BUFF_REGEN_PER_HITP;
 
         updateTransientModifier(player, AttributeRegistry.MANA_REGEN, BUFF_MANA_REGEN_ID, regenBonus);
         updateTransientModifier(player, AttributeRegistry.SPELL_POWER, BUFF_SPELL_POWER_ID, powerBonus);
-        updateTransientModifier(player, ModAttributes.BENTHOS_SPELL_POWER, BUFF_BENTHOS_POWER_ID, powerBonus);
+    }
+
+    private static void removeBuffOnlyModifiers(Player player) {
+        removeModifierIfPresent(player, AttributeRegistry.MANA_REGEN, BUFF_MANA_REGEN_ID);
+        removeModifierIfPresent(player, AttributeRegistry.SPELL_POWER, BUFF_SPELL_POWER_ID);
     }
 
     public static void clearBuffModifiers(Player player) {
-        removeModifierIfPresent(player, AttributeRegistry.MANA_REGEN, BUFF_MANA_REGEN_ID);
-        removeModifierIfPresent(player, AttributeRegistry.SPELL_POWER, BUFF_SPELL_POWER_ID);
-        removeModifierIfPresent(player, ModAttributes.BENTHOS_SPELL_POWER, BUFF_BENTHOS_POWER_ID);
+        removeBuffOnlyModifiers(player);
+        clearGreatswordNoRegenModifier(player);
     }
 
     private static void updateTransientModifier(Player player, net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attr, ResourceLocation id, double amount) {
@@ -540,55 +787,74 @@ public class NullCasterItem extends Item implements GeoItem {
         }
     }
 
-    // ==================== 攻撃命中時処理 ====================
+    // ==================== 攻撃命中時処理（アクティブマナ消費・hitP蓄積・基礎攻撃力成長・ヒット数カウント） ====================
 
     @Override
     public boolean hurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
         NullCasterData data = getData(stack);
         if (data.mode() == MODE_GREATSWORD && attacker instanceof Player player && !attacker.level().isClientSide) {
-            double currentAtk = calculateGreatswordAttackDamage(player, data);
+            double baseAtk = data.currentAttackDamage();
+            double bonusAtk = calculateBonusAttack(data);
+            double finalAtkBeforeGrowth = baseAtk + bonusAtk;
+            double passiveRate = calculatePassiveDrainRate(data.swordActiveTicks());
 
-            double gainedHp = 10.0 + Math.pow(Math.max(1.0, currentAtk), 0.82) * 1.15;
-            double newHp = data.hitPoints() + gainedHp;
+            // 1. アクティブマナ消費はボーナスアタックを含まない基礎攻撃力で計算: [基礎攻撃力^2] × [消耗量増加関数^2]
+            double activeHitCost = calculateActiveHitManaCost(baseAtk, passiveRate);
 
             MagicData magicData = MagicData.getPlayerMagicData(player);
             double currentMana = magicData.getMana();
-            double maxMana = Math.max(1.0, player.getAttributeValue(AttributeRegistry.MAX_MANA));
-            double currentPace = calculateGreatswordManaDrainPerTick(currentMana, maxMana);
-
-            double hitCost = currentAtk * (currentPace * HIT_COST_MULTIPLIER);
             var pData = player.getPersistentData();
-            double pool = pData.getDouble(MANA_POOL_KEY) + hitCost;
+            double pool = pData.getDouble(MANA_POOL_KEY) + activeHitCost;
 
             double actualHitCost = 0.0;
+            double nextMana = currentMana;
             if (pool >= 1.0) {
                 int wholeHitDrain = (int) Math.floor(pool);
-                pData.putDouble(MANA_POOL_KEY, pool - wholeHitDrain);
+                pool -= wholeHitDrain;
+                pData.putDouble(MANA_POOL_KEY, pool);
                 actualHitCost = Math.min(currentMana, (double) wholeHitDrain);
-                magicData.setMana((float) Math.max(0.0, currentMana - actualHitCost));
+                nextMana = Math.max(0.0, currentMana - actualHitCost);
+                magicData.setMana((float) nextMana);
             } else {
                 pData.putDouble(MANA_POOL_KEY, pool);
             }
+            pData.putDouble(LAST_MANA_KEY, nextMana);
 
-            setData(stack, new NullCasterData(
+            // 2. 累計hitPの加算（最終攻撃力ベースで蓄積）＆ヒット回数カウント
+            double gainedHp = 10.0 + Math.pow(Math.max(1.0, finalAtkBeforeGrowth), 0.82) * 1.15;
+            double newHp = data.hitPoints() + gainedHp;
+            int nextHitCount = data.hitCount() + 1;
+
+            // 3. 基礎攻撃力の成長更新: [現在の基礎攻撃力] + [(現在の基礎攻撃力^1.3) × 0.66]
+            double nextBaseAtk = calculateNextAttackDamage(baseAtk);
+            double newConsumed = data.consumedMana() + actualHitCost;
+
+            NullCasterData updated = new NullCasterData(
                     data.mode(),
-                    data.consumedMana() + actualHitCost,
+                    newConsumed,
                     newHp,
                     newHp,
                     data.buffTicksRemaining(),
                     data.buffMaxTicks(),
                     data.paused(),
                     data.animStartGameTime(),
-                    data.animReverse()
-            ));
+                    data.animReverse(),
+                    nextBaseAtk,
+                    data.swordActiveTicks(),
+                    data.bonusAttack(),
+                    nextHitCount
+            );
+            setData(stack, updated);
+
+            double nextActiveCost = calculateActiveHitManaCost(nextBaseAtk, passiveRate);
+            player.displayClientMessage(
+                    buildGreatswordActionBar(nextBaseAtk, bonusAtk, newConsumed + pool, passiveRate, nextActiveCost, newHp, nextHitCount),
+                    true
+            );
 
             if (attacker.level() instanceof ServerLevel serverLevel) {
-                serverLevel.sendParticles(ParticleTypes.GLOW,
-                        target.getX(), target.getY() + target.getBbHeight() * 0.5, target.getZ(),
-                        22, 0.45, 0.45, 0.45, 0.12);
-                serverLevel.sendParticles(ParticleTypes.NAUTILUS,
-                        target.getX(), target.getY() + target.getBbHeight() * 0.5, target.getZ(),
-                        12, 0.35, 0.35, 0.35, 0.08);
+                NullShockwaveEntity.spawnHitBurst(serverLevel,
+                        target.getX(), target.getY() + target.getBbHeight() * 0.5, target.getZ());
             }
             attacker.level().playSound(null, target.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.9f, 1.35f);
         }
@@ -635,30 +901,49 @@ public class NullCasterItem extends Item implements GeoItem {
         NullCasterData data = getData(stack);
 
         if (data.mode() == MODE_STAFF) {
-            tooltipComponents.add(Component.literal("形態: 虚無の杖").withStyle(ChatFormatting.AQUA));
+            tooltipComponents.add(Component.literal("形態: 虚無の杖 [物理攻撃封印]").withStyle(ChatFormatting.AQUA));
             tooltipComponents.add(Component.literal("スニーク＋右クリック長押し(1.25秒)で大剣展開").withStyle(ChatFormatting.GRAY));
             tooltipComponents.add(Component.literal("条件: 最大マナ666以上 ＆ マナ100%").withStyle(ChatFormatting.DARK_AQUA));
         } else if (data.mode() == MODE_GREATSWORD) {
+            double passive = calculatePassiveDrainRate(data.swordActiveTicks());
+            double active = calculateActiveHitManaCost(data.currentAttackDamage(), passive);
+            double bonus = calculateBonusAttack(data);
+            int bonusSpellLv = calculateBonusSpellLevel(data.hitCount());
             tooltipComponents.add(Component.literal("形態: 碧緑の大剣【展開中】").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD));
-            tooltipComponents.add(Component.literal(String.format("累計消費マナ: %.0f", data.consumedMana())).withStyle(ChatFormatting.AQUA));
-            tooltipComponents.add(Component.literal(String.format("蓄積ヒットポイント: %.0f Pt", data.hitPoints())).withStyle(ChatFormatting.YELLOW));
+            if (bonus > 0.01) {
+                tooltipComponents.add(Component.literal(String.format(Locale.ROOT, "基礎ATK: %s + ボーナスATK: +%s",
+                        formatCompact(data.currentAttackDamage()), formatCompact(bonus))).withStyle(ChatFormatting.LIGHT_PURPLE));
+            }
+            tooltipComponents.add(Component.literal(String.format(Locale.ROOT, "消耗蓄積: %s (P: %.2f/t | A: %s)",
+                    formatCompact(data.consumedMana()), passive, formatCompact(active))).withStyle(ChatFormatting.AQUA));
+            tooltipComponents.add(Component.literal(String.format(Locale.ROOT, "累計hitP: %s | 命中: %d回 (還元時 魔法Lv+%d)",
+                    formatCompact(data.hitPoints()), data.hitCount(), bonusSpellLv)).withStyle(ChatFormatting.YELLOW));
             tooltipComponents.add(Component.literal("スニーク＋右クリック長押しで強制排出").withStyle(ChatFormatting.GRAY));
         } else if (data.mode() == MODE_BUFF) {
             double sec = data.buffTicksRemaining() / 20.0;
+            int bonusSpellLv = calculateBonusSpellLevel(data.hitCount());
             if (data.paused()) {
-                tooltipComponents.add(Component.literal(String.format("状態: 魔力還元 [停止中] (残り %.1f秒)", sec))
+                tooltipComponents.add(Component.literal(String.format(Locale.ROOT, "状態: 魔力還元 [停止中] (残 %.1fs)", sec))
                         .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
-                tooltipComponents.add(Component.literal("※ホットバーまたは手に持つとタイマーが再開します").withStyle(ChatFormatting.GRAY));
+                tooltipComponents.add(Component.literal("※ホットバーまたは手に持つと再開").withStyle(ChatFormatting.GRAY));
             } else {
-                tooltipComponents.add(Component.literal(String.format("状態: 魔力還元【発動中】 (残り %.1f秒)", sec))
+                tooltipComponents.add(Component.literal(String.format(Locale.ROOT, "状態: 魔力還元【発動中】 (残 %.1fs)", sec))
                         .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD));
             }
-            tooltipComponents.add(Component.literal(String.format("蓄積ポイント残量: %.0f / %.0f Pt", data.hitPoints(), data.maxHitPoints()))
+            tooltipComponents.add(Component.literal(String.format(Locale.ROOT, "累計hitP: %s / %s (全魔法威力+%.1f%% / 再生+%.1f%%)",
+                            formatCompact(data.hitPoints()), formatCompact(data.maxHitPoints()),
+                            data.maxHitPoints() * BUFF_POWER_PER_HITP * 100.0,
+                            data.maxHitPoints() * BUFF_REGEN_PER_HITP * 100.0))
                     .withStyle(ChatFormatting.GREEN));
+            tooltipComponents.add(Component.literal(String.format(Locale.ROOT, "使用魔法レベル上乗せ: +%d Lv (大剣命中 %d回)",
+                            bonusSpellLv, data.hitCount()))
+                    .withStyle(ChatFormatting.LIGHT_PURPLE));
+            tooltipComponents.add(Component.literal("※還元中の再展開で残hitPの50%をボーナスATKへ変換")
+                    .withStyle(ChatFormatting.DARK_AQUA));
         }
     }
 
-    // ==================== GeckoLib アニメーション登録（変形時以外は完全停止描画） ====================
+    // ==================== GeckoLib アニメーション登録 ====================
 
     @Override
     public void createGeoRenderer(Consumer<GeoRenderProvider> consumer) {
@@ -677,12 +962,13 @@ public class NullCasterItem extends Item implements GeoItem {
 
     private static VisualAnimPhase determineVisualPhase(ItemStack stack, NullCasterData data) {
         Minecraft mc = Minecraft.getInstance();
-        boolean isClientUsingThis = mc.player != null
+        boolean isClientTransforming = mc.player != null
+                && mc.player.isShiftKeyDown()
                 && mc.player.isUsingItem()
                 && mc.player.getUseItem() == stack;
 
-        if (isClientUsingThis) {
-            if (data.mode() == MODE_STAFF) {
+        if (isClientTransforming) {
+            if (data.mode() == MODE_STAFF || data.mode() == MODE_BUFF) {
                 return VisualAnimPhase.TRANSFORMING_TO_SWORD;
             } else if (data.mode() == MODE_GREATSWORD) {
                 return VisualAnimPhase.REVERSING_TO_STAFF;
@@ -699,68 +985,60 @@ public class NullCasterItem extends Item implements GeoItem {
         return (data.mode() == MODE_GREATSWORD) ? VisualAnimPhase.HOLD_SWORD : VisualAnimPhase.IDLE_STAFF;
     }
 
+    private static double computeTargetTick(VisualAnimPhase phase, ItemStack stack, NullCasterData data) {
+        Minecraft mc = Minecraft.getInstance();
+        return switch (phase) {
+            case IDLE_STAFF -> STAFF_IDLE_TICK;
+            case TRANSFORMING_TO_SWORD -> {
+                if (mc.player != null && mc.player.isShiftKeyDown() && mc.player.isUsingItem() && mc.player.getUseItem() == stack) {
+                    int usedTicks = 72000 - mc.player.getUseItemRemainingTicks();
+                    yield Mth.clamp((double) usedTicks, 0.0, TRANSFORM_END_TICK);
+                }
+                yield 0.0;
+            }
+            case HOLD_SWORD -> SWORD_IDLE_TICK;
+            case REVERSING_TO_STAFF -> {
+                double elapsed = 0.0;
+                if (mc.player != null && mc.player.isShiftKeyDown() && mc.player.isUsingItem() && mc.player.getUseItem() == stack) {
+                    elapsed = 72000 - mc.player.getUseItemRemainingTicks();
+                } else if (mc.level != null && data.animReverse()) {
+                    elapsed = mc.level.getGameTime() - data.animStartGameTime();
+                }
+                yield Mth.clamp(REVERSE_START_TICK - elapsed, 0.0, REVERSE_START_TICK);
+            }
+        };
+    }
+
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<>(this, "transform_controller", 0, state -> {
             ItemStack stack = state.getData(DataTickets.ITEMSTACK);
             NullCasterData data = (stack != null) ? getData(stack) : NullCasterData.DEFAULT;
-            long instanceId = (stack != null) ? GeoItem.getId(stack) : 0L;
-
-            VisualAnimPhase targetPhase = (stack != null) ? determineVisualPhase(stack, data) : VisualAnimPhase.IDLE_STAFF;
-            VisualAnimPhase prevPhase = clientAnimPhases.get(instanceId);
-            boolean phaseChanged = (prevPhase != targetPhase);
-            if (phaseChanged) {
-                clientAnimPhases.put(instanceId, targetPhase);
-            }
+            long instanceId = (stack != null) ? GeoItem.getId(stack) : Long.MAX_VALUE;
 
             AnimationController<?> controller = state.getController();
-            var manager = this.cache.getManagerForId(instanceId);
-            Minecraft mc = Minecraft.getInstance();
-            long now = (mc.level != null) ? mc.level.getGameTime() : 0L;
+            state.setAnimation(ANIM_TRANSFORM);
 
-            switch (targetPhase) {
-                case IDLE_STAFF -> {
-                    // 杖・バフ静止時：0フレーム目で完全停止（再生しない）
-                    if (phaseChanged) {
-                        controller.forceAnimationReset();
-                    }
-                    state.setAnimation(ANIM_TRANSFORM_HOLD);
-                    controller.setAnimationSpeed(0.0);
-                }
-                case TRANSFORMING_TO_SWORD -> {
-                    // 杖→大剣への変形チャージ中のみ1回再生し、最終フレームで自動停止保持(thenPlayAndHold)
-                    if (phaseChanged) {
-                        controller.forceAnimationReset();
-                    }
-                    state.setAnimation(ANIM_TRANSFORM_HOLD);
-                    controller.setAnimationSpeed(1.0);
-                }
-                case HOLD_SWORD -> {
-                    // 大剣展開中の静止保持：thenPlayAndHold の最終フレームで停止保持
-                    state.setAnimation(ANIM_TRANSFORM_HOLD);
-                    controller.setAnimationSpeed(1.0);
-                    if (phaseChanged && prevPhase != VisualAnimPhase.TRANSFORMING_TO_SWORD && manager != null) {
-                        // リログ直後など変形過程を経ずに大剣状態だった場合は即座に最終フレームへ固定
-                        manager.startedAt(now - (TRANSFORM_TICKS + 10.0));
-                    }
-                }
-                case REVERSING_TO_STAFF -> {
-                    // 大剣→杖への逆変形中のみフレームを巻き戻して描画
-                    state.setAnimation(ANIM_TRANSFORM_HOLD);
-                    controller.setAnimationSpeed(1.0);
-                    double reverseTick = 0.0;
-                    if (mc.player != null && mc.player.isUsingItem() && mc.player.getUseItem() == stack) {
-                        int usedTicks = 72000 - mc.player.getUseItemRemainingTicks();
-                        reverseTick = Mth.clamp((double) TRANSFORM_TICKS - usedTicks, 0.0, (double) TRANSFORM_TICKS);
-                    } else if (mc.level != null && data.animReverse()) {
-                        long elapsed = mc.level.getGameTime() - data.animStartGameTime();
-                        reverseTick = Mth.clamp((double) TRANSFORM_TICKS - elapsed, 0.0, (double) TRANSFORM_TICKS);
-                    }
-                    if (manager != null) {
-                        manager.startedAt(now - reverseTick);
-                    }
-                }
+            double animTick = state.getAnimationTick();
+            AnimTracker tracker = clientTrackers.computeIfAbsent(instanceId, id -> new AnimTracker());
+
+            if (Double.isNaN(tracker.baseTick) || animTick < tracker.baseTick) {
+                controller.forceAnimationReset();
+                tracker.baseTick = animTick;
+                controller.setAnimationSpeed(0.0);
+                return PlayState.CONTINUE;
             }
+
+            double elapsedSinceBase = animTick - tracker.baseTick;
+            if (elapsedSinceBase <= 0.0001) {
+                controller.setAnimationSpeed(0.0);
+                return PlayState.CONTINUE;
+            }
+
+            VisualAnimPhase phase = (stack != null) ? determineVisualPhase(stack, data) : VisualAnimPhase.IDLE_STAFF;
+            double targetTick = computeTargetTick(phase, stack, data);
+
+            controller.setAnimationSpeed(targetTick / elapsedSinceBase);
 
             return PlayState.CONTINUE;
         }));

@@ -51,7 +51,7 @@ public class ModBlockStateProvider extends BlockStateProvider {
                 continue;
             }
 
-            // 3. 煮える黒曜石だけは発光レイヤー付きの2層モデルを生成（アイテムは別モデルに分離）
+            // 3. 煮える黒曜石だけは発光レイヤー付きの2層モデルを生成（アイテムは専用テクスチャの立体キューブ）
             if (block == ModBlocks.SEETHING_OBSIDIAN.get()) {
                 ResourceLocation glowTexturePath = ResourceLocation.fromNamespaceAndPath(
                         blockId.getNamespace(),
@@ -70,23 +70,23 @@ public class ModBlockStateProvider extends BlockStateProvider {
                             .allFaces((dir, face) -> face.texture("#base").cullface(dir))
                             .end();
 
-                    // 要素2: 暗闇でも最大輝度で光る発光レイヤー（不透明度140の画像が半透明で重なる）
+                    // 要素2: 暗闇でも最大輝度で光る発光レイヤー
                     glowingModel.element()
                             .from(0, 0, 0).to(16, 16, 16)
                             .shade(false)
                             .allFaces((dir, face) -> face.texture("#glow").cullface(dir).emissivity(15, 15))
                             .end();
 
-                    // ブロック本体のみ発光モデルを適用（アイテムモデルは生成しない）
+                    // ブロック本体は2層発光モデルを適用
                     simpleBlock(block, glowingModel);
 
-                    // アイテム表示用は textures/item/seething_obsidian.png を使った通常のアイテムモデルを生成
+                    // アイテム表示用は textures/item/seething_obsidian.png を6面に貼った立体ブロックモデルを生成
                     ResourceLocation itemTexPath = ResourceLocation.fromNamespaceAndPath(
                             blockId.getNamespace(),
                             "textures/item/seething_obsidian.png"
                     );
                     if (existingFileHelper.exists(itemTexPath, PackType.CLIENT_RESOURCES)) {
-                        itemModels().basicItem(block.asItem());
+                        itemModels().cubeAll("seething_obsidian", modLoc("item/seething_obsidian"));
                     }
                     continue;
                 }

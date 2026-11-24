@@ -32,7 +32,7 @@ public class TorrentOfLifeSpell extends AbstractSpell {
     private final DefaultConfig defaultConfig = new DefaultConfig()
             .setMinRarity(SpellRarity.EPIC)
             .setSchoolResource(ModSchools.BENTHOS_BATHOS.getId())
-            .setMaxLevel(9)
+            .setMaxLevel(7)
             .setCooldownSeconds(14)
             .build();
 

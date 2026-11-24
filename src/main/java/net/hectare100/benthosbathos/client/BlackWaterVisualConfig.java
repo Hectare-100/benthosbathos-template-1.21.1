@@ -6,10 +6,10 @@ public final class BlackWaterVisualConfig {
     private BlackWaterVisualConfig() {}
 
     // --- 外観設定 ---
-    /** 外から見たときの水面色（完全不透明マット漆黒 ARGB） */
-    public static final int SURFACE_TINT_COLOR = 0xFF020408;
-    /** 液体の中から水面を見上げたときの色（半透明・マット感なし ARGB） */
-    public static final int UNDERWATER_SURFACE_TINT_COLOR = 0x7806142A;
+    /** 外から見たときの水面色（完全不透明マットな深い紺色 ARGB） */
+    public static final int SURFACE_TINT_COLOR = 0xFF07132E;
+    /** 液体の中から水面を見上げたときの色（極薄の半透明・外の光がしっかり抜ける ARGB） */
+    public static final int UNDERWATER_SURFACE_TINT_COLOR = 0x1E1A3B6E;
     /** 水中の霧の色（漆黒に近い極濃紺） */
     public static final Vector3f BASE_FOG_COLOR = new Vector3f(0.005F, 0.011F, 0.026F);
 

@@ -34,6 +34,20 @@ repositories {
             includeGroup "maven.modrinth"
         }
     }
+
+    // CurseMaven / Forge / Glitchfiend（TerraBlender用）リポジトリ
+    maven {
+        url = "https://cursemaven.com"
+        content {
+            includeGroup "curse.maven"
+        }
+    }
+    maven {
+        url = "https://maven.minecraftforge.net/"
+    }
+    maven {
+        url = "https://maven.glitchfiend.com"
+    }
 }
 
 base {
@@ -103,7 +117,7 @@ dependencies {
     implementation "maven.modrinth:sk9knFPE:SqkDvOLG" // Rhino
     implementation "maven.modrinth:lhGA9TYQ:1IiqEQGl" // Architectury API
 
-    // 3. 開発・テスト用便利Mod（EMI / Jade）
+    // 3. 開発・テスト用便利Mod
     localRuntime "maven.modrinth:fRiHVvU7:5sIPA1To" // EMI
     localRuntime "maven.modrinth:nvQzSEkH:yd8FKCmx" // Jade
     localRuntime "maven.modrinth:l6YH9Als:v5qtqRQi"
@@ -111,6 +125,9 @@ dependencies {
     localRuntime "maven.modrinth:twkfQtEc:drG7quQp"
     localRuntime "maven.modrinth:Hrfqig7V:ySi6ZEae"
     localRuntime "maven.modrinth:Zm4WpKEh:85Ce54fC"
+
+    // 4. バイオーム・ワールド生成ライブラリ（TerraBlender）
+    implementation "com.github.glitchfiend:TerraBlender-neoforge:1.21.1-4.1.0.8"
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

@@ -28,6 +28,7 @@ public class ModItemModelProvider extends ItemModelProvider {
 
             ResourceLocation itemId = itemHolder.unwrapKey().orElseThrow().location();
 
+
             // 1. 手動のモデルJSON（models/item/xxx.json）が既に存在する場合はスキップ
             ResourceLocation manualModelPath = ResourceLocation.fromNamespaceAndPath(
                     itemId.getNamespace(),

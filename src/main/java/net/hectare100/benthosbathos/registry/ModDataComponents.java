@@ -29,10 +29,14 @@ public class ModDataComponents {
             int buffMaxTicks,
             boolean paused,
             long animStartGameTime,
-            boolean animReverse
+            boolean animReverse,
+            double currentAttackDamage,
+            int swordActiveTicks,
+            double bonusAttack,
+            int hitCount
     ) {
         public static final NullCasterData DEFAULT = new NullCasterData(
-                0, 0.0, 0.0, 0.0, 0, 0, false, -1000L, false
+                0, 0.0, 0.0, 0.0, 0, 0, false, -1000L, false, 1.3, 0, 0.0, 0
         );
 
         public static final Codec<NullCasterData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -44,7 +48,11 @@ public class ModDataComponents {
                 Codec.INT.fieldOf("buff_max_ticks").forGetter(NullCasterData::buffMaxTicks),
                 Codec.BOOL.fieldOf("paused").forGetter(NullCasterData::paused),
                 Codec.LONG.fieldOf("anim_start_game_time").forGetter(NullCasterData::animStartGameTime),
-                Codec.BOOL.fieldOf("anim_reverse").forGetter(NullCasterData::animReverse)
+                Codec.BOOL.fieldOf("anim_reverse").forGetter(NullCasterData::animReverse),
+                Codec.DOUBLE.optionalFieldOf("current_attack_damage", 1.3).forGetter(NullCasterData::currentAttackDamage),
+                Codec.INT.optionalFieldOf("sword_active_ticks", 0).forGetter(NullCasterData::swordActiveTicks),
+                Codec.DOUBLE.optionalFieldOf("bonus_attack", 0.0).forGetter(NullCasterData::bonusAttack),
+                Codec.INT.optionalFieldOf("hit_count", 0).forGetter(NullCasterData::hitCount)
         ).apply(instance, NullCasterData::new));
 
         public static final StreamCodec<ByteBuf, NullCasterData> STREAM_CODEC = new StreamCodec<>() {
@@ -59,7 +67,11 @@ public class ModDataComponents {
                         ByteBufCodecs.VAR_INT.decode(buf),
                         ByteBufCodecs.BOOL.decode(buf),
                         ByteBufCodecs.VAR_LONG.decode(buf),
-                        ByteBufCodecs.BOOL.decode(buf)
+                        ByteBufCodecs.BOOL.decode(buf),
+                        ByteBufCodecs.DOUBLE.decode(buf),
+                        ByteBufCodecs.VAR_INT.decode(buf),
+                        ByteBufCodecs.DOUBLE.decode(buf),
+                        ByteBufCodecs.VAR_INT.decode(buf)
                 );
             }
 
@@ -74,6 +86,10 @@ public class ModDataComponents {
                 ByteBufCodecs.BOOL.encode(buf, val.paused());
                 ByteBufCodecs.VAR_LONG.encode(buf, val.animStartGameTime());
                 ByteBufCodecs.BOOL.encode(buf, val.animReverse());
+                ByteBufCodecs.DOUBLE.encode(buf, val.currentAttackDamage());
+                ByteBufCodecs.VAR_INT.encode(buf, val.swordActiveTicks());
+                ByteBufCodecs.DOUBLE.encode(buf, val.bonusAttack());
+                ByteBufCodecs.VAR_INT.encode(buf, val.hitCount());
             }
         };
     }

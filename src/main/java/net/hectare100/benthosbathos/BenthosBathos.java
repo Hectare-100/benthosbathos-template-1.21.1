@@ -4,8 +4,12 @@ import com.mojang.logging.LogUtils;
 import io.redspace.ironsspellbooks.api.registry.SchoolRegistry;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
 import net.hectare100.benthosbathos.registry.*;
+import net.hectare100.benthosbathos.worldgen.BlackSeaRegion;
+import net.hectare100.benthosbathos.worldgen.BlackSeaSurfaceRules;
+import net.hectare100.benthosbathos.worldgen.ModFeatures;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -19,6 +23,8 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import org.slf4j.Logger;
+import terrablender.api.Regions;
+import terrablender.api.SurfaceRuleManager;
 
 @Mod(BenthosBathos.MODID)
 public class BenthosBathos {
@@ -53,15 +59,17 @@ public class BenthosBathos {
             );
 
     public BenthosBathos(IEventBus modEventBus, ModContainer modContainer) {
-        // --- 1. 基本要素（アイテム・ブロック・流体・コンポーネント） ---
+        // --- 1. 基本要素（アイテム・ブロック・流体・コンポーネント・地形Feature） ---
         ModItems.register(modEventBus);
         ModBlocks.register(modEventBus);
         ModFluidTypes.register(modEventBus);
         ModFluids.register(modEventBus);
         ModDataComponents.register(modEventBus);
+        ModFeatures.register(modEventBus);
 
-        // --- 2. エンティティ本体（EntityType）の登録 ---
+        // --- 2. エンティティ本体（EntityType）・パーティクルの登録 ---
         ModEntities.register(modEventBus);
+        ModParticles.register(modEventBus);
 
         // --- 3. 魔法システム（属性・エフェクト・魔法学校・スペル）の登録 ---
         ModAttributes.register(modEventBus);
@@ -79,6 +87,17 @@ public class BenthosBathos {
 
     private void commonSetup(FMLCommonSetupEvent event) {
         event.enqueueWork(() -> {
+            // TerraBlender への黒海バイオームリージョン・表層ルール登録
+            Regions.register(new BlackSeaRegion(
+                    ResourceLocation.fromNamespaceAndPath(MODID, "overworld_black_sea"),
+                    16
+            ));
+            SurfaceRuleManager.addSurfaceRules(
+                    SurfaceRuleManager.RuleCategory.OVERWORLD,
+                    MODID,
+                    BlackSeaSurfaceRules.makeRules()
+            );
+
             AbstractSpell spell = ModSpells.ABYSSAL_PRESSURE.get();
             LOGGER.info("Benthos Bathos setup check -> School registered: {}, Spell school: {}, AllowCrafting: {}",
                     SchoolRegistry.REGISTRY.containsKey(ModSchools.BENTHOS_BATHOS.getId()),

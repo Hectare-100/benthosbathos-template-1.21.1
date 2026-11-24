@@ -38,6 +38,10 @@
   "effect.benthosbathos.abyssal_blessing": "海淵の祝福",
   "effect.benthosbathos.true_turtle_master": "真のタートルマスター",
 
-  "item.benthosbathos.null_caster": "ヌルキャスター"
+  "item.benthosbathos.null_caster": "ヌルキャスター",
+
+  "block.benthosbathos.abyssal_stone": "海淵石",
+  "block.benthosbathos.extinct_magma_block": "絶えたマグマブロック",
+  "block.benthosbathos.seething_obsidian": "煮える黒曜石"
 
 }
