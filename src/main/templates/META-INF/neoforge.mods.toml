@@ -15,8 +15,8 @@ An addon mod for Iron's Spells 'n Spellbooks.
 '''
 
 # Mixinを使用する場合は以下の2行の # を外します
-#[[mixins]]
-#config="${mod_id}.mixins.json"
+[[mixins]]
+config="benthosbathos.mixins.json"
 
 # 必須前提Mod: NeoForge
 [[dependencies.benthosbathos]]

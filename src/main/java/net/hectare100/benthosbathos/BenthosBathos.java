@@ -80,6 +80,9 @@ public class BenthosBathos {
         // --- 4. クリエイティブタブの登録 ---
         CREATIVE_MODE_TABS.register(modEventBus);
 
+        // --- 5. ワールド生成・構造物の登録 ---
+        ModStructures.register(modEventBus);
+
         // ※ ModNetworking は @EventBusSubscriber により自動で MOD イベントバスへ登録されます
         modEventBus.addListener(this::commonSetup);
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
@@ -87,10 +90,9 @@ public class BenthosBathos {
 
     private void commonSetup(FMLCommonSetupEvent event) {
         event.enqueueWork(() -> {
-            // TerraBlender への黒海バイオームリージョン・表層ルール登録
             Regions.register(new BlackSeaRegion(
                     ResourceLocation.fromNamespaceAndPath(MODID, "overworld_black_sea"),
-                    16
+                    2 // 低確率の発生源から周囲の海バイオーム群を巻き込んで広大な黒い海を形成
             ));
             SurfaceRuleManager.addSurfaceRules(
                     SurfaceRuleManager.RuleCategory.OVERWORLD,
@@ -103,6 +105,9 @@ public class BenthosBathos {
                     SchoolRegistry.REGISTRY.containsKey(ModSchools.BENTHOS_BATHOS.getId()),
                     spell.getSchoolType().getId(),
                     spell.allowCrafting());
+            LOGGER.info("[BenthosBathos-Debug] Mixin URL={}, ActiveConfigs={}",
+                    BenthosBathos.class.getClassLoader().getResource("benthosbathos.mixins.json"),
+                    org.spongepowered.asm.mixin.Mixins.getConfigs());
         });
     }
 }

@@ -1,0 +1,14 @@
+{
+  "structures": [
+    {
+      "structure": "benthosbathos:darkness_sinkhole",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 84729103,
+    "spacing": 36,
+    "separation": 16
+  }
+}

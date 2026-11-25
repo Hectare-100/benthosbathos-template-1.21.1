@@ -42,6 +42,8 @@
 
   "block.benthosbathos.abyssal_stone": "海淵石",
   "block.benthosbathos.extinct_magma_block": "絶えたマグマブロック",
-  "block.benthosbathos.seething_obsidian": "煮える黒曜石"
+  "block.benthosbathos.seething_obsidian": "煮える黒曜石",
+
+  "biome.benthosbathos.black_sea": "黒い海"
 
 }
