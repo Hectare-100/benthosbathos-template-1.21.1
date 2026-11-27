@@ -48,6 +48,24 @@ public class    ModItems {
             Rarity.UNCOMMON
     );
 
+    // アビスウィードフルーツ（アビスシーウィードのドロップ・醸造素材）
+    public static final DeferredItem<Item> ABYSS_WEED_FRUIT = ITEMS.register("abyss_weed_fruit",
+            () -> new Item(new Item.Properties().food(
+                    new net.minecraft.world.food.FoodProperties.Builder()
+                            .nutrition(2)
+                            .saturationModifier(0.2F)
+                            .alwaysEdible()
+                            .build()
+            )));
+
+    // ベントス結晶（汎用素材）
+    public static final DeferredItem<Item> BENTHOS_CRYSTAL = ITEMS.register("benthos_crystal",
+            () -> new Item(new Item.Properties()));
+
+    // 励起したベントス結晶（レア素材）
+    public static final DeferredItem<Item> EXCITED_BENTHOS_CRYSTAL = ITEMS.register("excited_benthos_crystal",
+            () -> new Item(new Item.Properties().rarity(Rarity.RARE)));
+
     public static final DeferredHolder<Item, Item> NULL_CASTER = ITEMS.register("null_caster",
             () -> new NullCasterItem(new Item.Properties()
                     .stacksTo(1)

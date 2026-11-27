@@ -1,7 +1,6 @@
 package net.hectare100.benthosbathos.registry;
 
 import net.hectare100.benthosbathos.block.ExtinctMagmaBlock;
-import net.hectare100.benthosbathos.block.SeethingObsidianBlock;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -38,16 +37,50 @@ public class ModBlocks {
                     .sound(SoundType.STONE))
     );
 
-    // 3. 煮える黒曜石（Seething Obsidian）
+    // 3. 煮える黒曜石（Seething Obsidian）- 静的発光ブロック
     public static final DeferredBlock<Block> SEETHING_OBSIDIAN = registerBlock(
             "seething_obsidian",
-            () -> new SeethingObsidianBlock(BlockBehaviour.Properties.of()
+            () -> new Block(BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_BLACK)
                     .strength(50.0F, 1200.0F)
                     .requiresCorrectToolForDrops()
                     .lightLevel(state -> 10)
-                    .randomTicks()
                     .sound(SoundType.STONE))
+    );
+
+    // 4. アビスランプ（Abyss Lamp）
+    public static final DeferredBlock<Block> ABYSS_LAMP = registerBlock(
+            "abyss_lamp",
+            () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_LIGHT_GREEN)
+                    .strength(1.2F, 3.0F)
+                    .lightLevel(state -> 13)
+                    .sound(SoundType.SHROOMLIGHT))
+    );
+
+    // 5. アビスシーウィード（Abyss Seaweed）
+    public static final DeferredBlock<Block> ABYSS_SEAWEED = registerBlock(
+            "abyss_seaweed",
+            () -> new net.hectare100.benthosbathos.block.AbyssSeaweedBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_CYAN)
+                    .noCollission()
+                    .strength(0.3F)
+                    .lightLevel(state -> 6)
+                    .sound(SoundType.SCULK_VEIN))
+    );
+
+    // 6. ベントス結晶鉱石（Benthos Crystal Ore）- テトラポッズの正四面体コア用鉱石
+    public static final DeferredBlock<Block> BENTHOS_CRYSTAL_ORE = registerBlock(
+            "benthos_crystal_ore",
+            () -> new net.minecraft.world.level.block.DropExperienceBlock(
+                    net.minecraft.util.valueproviders.UniformInt.of(3, 7),
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.DEEPSLATE)
+                            .strength(4.5F, 6.0F)
+                            .requiresCorrectToolForDrops()
+                            .lightLevel(state -> 10)
+                            .sound(SoundType.DEEPSLATE)
+            )
     );
 
     // ブロックとBlockItemを同時に登録するヘルパー

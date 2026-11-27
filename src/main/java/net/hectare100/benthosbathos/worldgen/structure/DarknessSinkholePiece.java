@@ -14,6 +14,8 @@ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSeriali
 
 public class DarknessSinkholePiece extends StructurePiece {
 
+    private static final int BOUND_RADIUS = 56;
+
     private final int centerX;
     private final int centerZ;
     private final double sinkRadius;
@@ -24,12 +26,8 @@ public class DarknessSinkholePiece extends StructurePiece {
                 ModStructures.DARKNESS_SINKHOLE_PIECE.get(),
                 0,
                 new BoundingBox(
-                        centerX - DarknessSinkholeStructure.STRUCTURE_BOUND_RADIUS,
-                        -46,
-                        centerZ - DarknessSinkholeStructure.STRUCTURE_BOUND_RADIUS,
-                        centerX + DarknessSinkholeStructure.STRUCTURE_BOUND_RADIUS,
-                        68,
-                        centerZ + DarknessSinkholeStructure.STRUCTURE_BOUND_RADIUS
+                        centerX - BOUND_RADIUS, -54, centerZ - BOUND_RADIUS,
+                        centerX + BOUND_RADIUS, 148, centerZ + BOUND_RADIUS
                 )
         );
         this.centerX = centerX;
@@ -57,8 +55,7 @@ public class DarknessSinkholePiece extends StructurePiece {
     @Override
     public void postProcess(WorldGenLevel level, StructureManager structureManager, ChunkGenerator generator,
                             RandomSource random, BoundingBox box, ChunkPos chunkPos, BlockPos pos) {
-        // 地形生成ステップ間の整合性を保つため、実際の穴・縁スパイクの彫り込みは
-        // BlackSeaAbyssFeature が本ピースの座標・半径を参照して一括構築します。
+        // 実際の竪穴掘削・すり鉢地形は BlackSeaAbyssFeature 側で同一座標を参照して一体生成する
     }
 
     public int getCenterX() {

@@ -1,9 +1,11 @@
 package net.hectare100.benthosbathos;
 
 import com.mojang.logging.LogUtils;
+import com.mojang.serialization.MapCodec;
 import io.redspace.ironsspellbooks.api.registry.SchoolRegistry;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
 import net.hectare100.benthosbathos.registry.*;
+import net.hectare100.benthosbathos.worldgen.BlackSeaBiomeSource;
 import net.hectare100.benthosbathos.worldgen.BlackSeaRegion;
 import net.hectare100.benthosbathos.worldgen.BlackSeaSurfaceRules;
 import net.hectare100.benthosbathos.worldgen.ModFeatures;
@@ -14,6 +16,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -30,6 +33,13 @@ import terrablender.api.SurfaceRuleManager;
 public class BenthosBathos {
     public static final String MODID = "benthosbathos";
     public static final Logger LOGGER = LogUtils.getLogger();
+
+    // BiomeSource Codec レジスタ（level.dat の WorldGenSettings 保存に必須）
+    public static final DeferredRegister<MapCodec<? extends BiomeSource>> BIOME_SOURCES =
+            DeferredRegister.create(Registries.BIOME_SOURCE, MODID);
+
+    public static final DeferredHolder<MapCodec<? extends BiomeSource>, MapCodec<BlackSeaBiomeSource>> BLACK_SEA_BIOME_SOURCE =
+            BIOME_SOURCES.register("black_sea", () -> BlackSeaBiomeSource.CODEC);
 
     // クリエイティブタブのレジスタ
     public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS =
@@ -65,7 +75,6 @@ public class BenthosBathos {
         ModFluidTypes.register(modEventBus);
         ModFluids.register(modEventBus);
         ModDataComponents.register(modEventBus);
-        ModFeatures.register(modEventBus);
 
         // --- 2. エンティティ本体（EntityType）・パーティクルの登録 ---
         ModEntities.register(modEventBus);
@@ -81,6 +90,8 @@ public class BenthosBathos {
         CREATIVE_MODE_TABS.register(modEventBus);
 
         // --- 5. ワールド生成・構造物の登録 ---
+        BIOME_SOURCES.register(modEventBus);
+        ModFeatures.register(modEventBus);
         ModStructures.register(modEventBus);
 
         // ※ ModNetworking は @EventBusSubscriber により自動で MOD イベントバスへ登録されます

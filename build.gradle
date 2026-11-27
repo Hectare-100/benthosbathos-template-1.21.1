@@ -18,7 +18,8 @@ sourceSets.main.resources {
 
     // Exclude common development only resources from finalized outputs
     exclude("**/*.bbmodel") // BlockBench project files
-    exclude("src/generated/**/.cache") // datagen cache files
+    exclude("**/.cache/**") // datagen cache files
+    exclude("**/.cache")
 }
 
 repositories {
@@ -90,7 +91,6 @@ neoForge {
         configureEach {
             systemProperty 'forge.logging.markers', 'REGISTRIES'
             logLevel = org.slf4j.event.Level.DEBUG
-            programArguments.addAll '--mixin.config', 'benthosbathos.mixins.json'
         }
     }
 
@@ -126,7 +126,7 @@ dependencies {
     localRuntime "maven.modrinth:twkfQtEc:drG7quQp"
     localRuntime "maven.modrinth:Hrfqig7V:ySi6ZEae"
     localRuntime "maven.modrinth:Zm4WpKEh:85Ce54fC"
-    localRuntime "maven.modrinth:lfHFW1mp:CtFE7hwT" //map
+    localRuntime "maven.modrinth:lfHFW1mp:CtFE7hwT" // map
 
     // 4. バイオーム・ワールド生成ライブラリ（TerraBlender）
     implementation "com.github.glitchfiend:TerraBlender-neoforge:1.21.1-4.1.0.8"
@@ -169,17 +169,13 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
+tasks.withType(ProcessResources).configureEach {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
 idea {
     module {
         downloadSources = true
         downloadJavadoc = true
-    }
-}
-
-tasks.named('jar', Jar).configure {
-    manifest {
-        attributes([
-                'MixinConfigs': 'benthosbathos.mixins.json'
-        ])
     }
 }

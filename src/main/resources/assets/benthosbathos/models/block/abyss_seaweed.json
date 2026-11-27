@@ -1,0 +1,19 @@
+{
+  "render_type": "minecraft:cutout",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "benthosbathos:block/abyss_seaweed",
+    "abyss_seaweed": "benthosbathos:block/abyss_seaweed"
+  },
+  "elements": [
+    {
+      "from": [ 0, 0, 0.1 ],
+      "to": [ 16, 16, 0.1 ],
+      "shade": false,
+      "faces": {
+        "north": { "uv": [ 16, 0, 0, 16 ], "texture": "#abyss_seaweed" },
+        "south": { "uv": [ 0, 0, 16, 16 ], "texture": "#abyss_seaweed" }
+      }
+    }
+  ]
+}

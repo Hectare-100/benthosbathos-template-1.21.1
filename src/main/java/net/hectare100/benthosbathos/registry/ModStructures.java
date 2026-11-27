@@ -21,7 +21,6 @@ public class ModStructures {
     public static final DeferredRegister<StructurePieceType> STRUCTURE_PIECE_TYPES =
             DeferredRegister.create(Registries.STRUCTURE_PIECE, BenthosBathos.MODID);
 
-    // 構造物データパックキー（/locate structure benthosbathos:darkness_sinkhole で参照可能）
     public static final ResourceKey<Structure> DARKNESS_SINKHOLE_KEY = ResourceKey.create(
             Registries.STRUCTURE,
             ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "darkness_sinkhole")

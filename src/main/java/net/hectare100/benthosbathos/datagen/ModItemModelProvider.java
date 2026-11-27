@@ -10,7 +10,14 @@ import net.minecraft.world.item.Item;
 import net.neoforged.neoforge.client.model.generators.ItemModelProvider;
 import net.neoforged.neoforge.common.data.ExistingFileHelper;
 
+import java.util.Set;
+
 public class ModItemModelProvider extends ItemModelProvider {
+
+    // 自動生成から完全に除外するアイテムID（手動モデルを用意するもの）
+    private static final Set<String> EXCLUDED_ITEMS = Set.of(
+            "abyss_seaweed"
+    );
 
     public ModItemModelProvider(PackOutput output, ExistingFileHelper existingFileHelper) {
         super(output, "benthosbathos", existingFileHelper);
@@ -21,15 +28,17 @@ public class ModItemModelProvider extends ItemModelProvider {
         for (Holder<Item> itemHolder : ModItems.ITEMS.getEntries()) {
             Item item = itemHolder.value();
 
-            // BlockItem は ModBlockStateProvider 側でモデル生成するためスキップ
             if (item instanceof BlockItem) {
                 continue;
             }
 
             ResourceLocation itemId = itemHolder.unwrapKey().orElseThrow().location();
 
+            // 除外リストに含まれるアイテムは問答無用でスキップ
+            if (EXCLUDED_ITEMS.contains(itemId.getPath())) {
+                continue;
+            }
 
-            // 1. 手動のモデルJSON（models/item/xxx.json）が既に存在する場合はスキップ
             ResourceLocation manualModelPath = ResourceLocation.fromNamespaceAndPath(
                     itemId.getNamespace(),
                     "models/item/" + itemId.getPath() + ".json"
@@ -38,17 +47,14 @@ public class ModItemModelProvider extends ItemModelProvider {
                 continue;
             }
 
-            // 2. テクスチャ画像（textures/item/xxx.png）がまだ存在しない場合もエラーにせずスキップ
             ResourceLocation texturePath = ResourceLocation.fromNamespaceAndPath(
                     itemId.getNamespace(),
                     "textures/item/" + itemId.getPath() + ".png"
             );
             if (!existingFileHelper.exists(texturePath, PackType.CLIENT_RESOURCES)) {
-                System.out.println("[BenthosBathos Datagen] アイテムテクスチャ未配置のためスキップしました: " + itemId);
                 continue;
             }
 
-            // 手動モデルがなく、画像が配置されているアイテムだけデフォルトモデルを自動生成
             basicItem(item);
         }
     }

@@ -44,6 +44,14 @@
   "block.benthosbathos.extinct_magma_block": "絶えたマグマブロック",
   "block.benthosbathos.seething_obsidian": "煮える黒曜石",
 
-  "biome.benthosbathos.black_sea": "黒い海"
+  "block.benthosbathos.abyss_lamp": "アビスランプ",
+  "block.benthosbathos.abyss_seaweed": "アビスシーウィード",
+  "block.benthosbathos.benthos_crystal_ore": "ベントス結晶鉱石",
+
+  "item.benthosbathos.abyss_weed_fruit": "アビスウィードフルーツ",
+  "item.benthosbathos.benthos_crystal": "ベントス結晶",
+  "item.benthosbathos.excited_benthos_crystal": "励起したベントス結晶",
+
+  "biome.benthosbathos.black_sea": "黒海"
 
 }

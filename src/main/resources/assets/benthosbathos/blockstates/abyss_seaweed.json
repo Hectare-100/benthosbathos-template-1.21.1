@@ -1,0 +1,48 @@
+{
+  "multipart": [
+    {
+      "when": { "north": "true" },
+      "apply": { "model": "benthosbathos:block/abyss_seaweed" }
+    },
+    {
+      "when": { "east": "true" },
+      "apply": { "model": "benthosbathos:block/abyss_seaweed", "y": 90 }
+    },
+    {
+      "when": { "south": "true" },
+      "apply": { "model": "benthosbathos:block/abyss_seaweed", "y": 180 }
+    },
+    {
+      "when": { "west": "true" },
+      "apply": { "model": "benthosbathos:block/abyss_seaweed", "y": 270 }
+    },
+    {
+      "when": { "up": "true" },
+      "apply": { "model": "benthosbathos:block/abyss_seaweed", "x": 270 }
+    },
+    {
+      "when": { "down": "true" },
+      "apply": { "model": "benthosbathos:block/abyss_seaweed", "x": 90 }
+    },
+    {
+      "when": {
+        "AND": [
+          { "north": "false" },
+          { "east": "false" },
+          { "south": "false" },
+          { "west": "false" },
+          { "up": "false" },
+          { "down": "false" }
+        ]
+      },
+      "apply": [
+        { "model": "benthosbathos:block/abyss_seaweed" },
+        { "model": "benthosbathos:block/abyss_seaweed", "y": 90 },
+        { "model": "benthosbathos:block/abyss_seaweed", "y": 180 },
+        { "model": "benthosbathos:block/abyss_seaweed", "y": 270 },
+        { "model": "benthosbathos:block/abyss_seaweed", "x": 270 },
+        { "model": "benthosbathos:block/abyss_seaweed", "x": 90 }
+      ]
+    }
+  ]
+}
