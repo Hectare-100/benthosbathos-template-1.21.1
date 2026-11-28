@@ -9,8 +9,7 @@ import net.hectare100.benthosbathos.client.PhantasmalJellyfishRenderer;
 import net.hectare100.benthosbathos.client.SmallFishRenderer;
 import net.hectare100.benthosbathos.client.SwordfishDuelistRenderer;
 import net.hectare100.benthosbathos.client.particle.PaleAquaGlowParticle;
-import net.hectare100.benthosbathos.client.renderer.InnocentAbyssRenderer;
-import net.hectare100.benthosbathos.client.renderer.NullShockwaveRenderer;
+import net.hectare100.benthosbathos.client.renderer.*;
 import net.hectare100.benthosbathos.item.NullCasterItem;
 import net.hectare100.benthosbathos.registry.ModDataComponents.NullCasterData;
 import net.hectare100.benthosbathos.registry.ModEffects;
@@ -66,6 +65,13 @@ public class BenthosBathosClient {
         event.registerEntityRenderer(ModEntities.NULL_SHOCKWAVE.get(), NullShockwaveRenderer::new);
         // 無垢なる深淵
         event.registerEntityRenderer(ModEntities.INNOCENT_ABYSS.get(), InnocentAbyssRenderer::new);
+        //無垢なる深淵の有毒な毒泡
+        event.registerEntityRenderer(ModEntities.TOXIC_ABYSS_BUBBLE.get(), ToxicAbyssBubbleRenderer::new);
+        //無垢なる深淵のスターライト
+        event.registerEntityRenderer(ModEntities.STARLIGHT_PROJECTILE.get(), StarlightProjectileRenderer::new);
+        //無垢なる深淵のスターライト
+        event.registerEntityRenderer(ModEntities.STARLIGHT_SHARD.get(), StarlightShardRenderer::new);
+        event.registerEntityRenderer(ModEntities.STARLIGHT_SHOCKWAVE.get(), StarlightShockwaveRenderer::new);
     }
 
     // =========================================================================

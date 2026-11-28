@@ -68,6 +68,38 @@ public class ModEntities {
                             .build("innocent_abyss")
             );
 
+    public static final DeferredHolder<EntityType<?>, EntityType<ToxicAbyssBubbleEntity>> TOXIC_ABYSS_BUBBLE =
+            ENTITY_TYPES.register("toxic_abyss_bubble", () -> EntityType.Builder.<ToxicAbyssBubbleEntity>of(
+                            ToxicAbyssBubbleEntity::new, MobCategory.MISC)
+                    .sized(1.4F, 1.4F)
+                    .clientTrackingRange(64)
+                    .updateInterval(2)
+                    .build("toxic_abyss_bubble"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<StarlightProjectileEntity>> STARLIGHT_PROJECTILE =
+            ENTITY_TYPES.register("starlight_projectile", () -> EntityType.Builder.<StarlightProjectileEntity>of(
+                            StarlightProjectileEntity::new, MobCategory.MISC)
+                    .sized(4.5F, 4.5F)
+                    .clientTrackingRange(128)
+                    .updateInterval(2)
+                    .build("starlight_projectile"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<StarlightShardEntity>> STARLIGHT_SHARD =
+            ENTITY_TYPES.register("starlight_shard", () -> EntityType.Builder.<StarlightShardEntity>of(
+                            StarlightShardEntity::new, MobCategory.MISC)
+                    .sized(0.45F, 0.45F)
+                    .clientTrackingRange(96)
+                    .updateInterval(2)
+                    .build("starlight_shard"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<StarlightShockwaveEntity>> STARLIGHT_SHOCKWAVE =
+            ENTITY_TYPES.register("starlight_shockwave", () -> EntityType.Builder.<StarlightShockwaveEntity>of(
+                            StarlightShockwaveEntity::new, MobCategory.MISC)
+                    .sized(1.0F, 1.0F)
+                    .clientTrackingRange(160)
+                    .updateInterval(1)
+                    .build("starlight_shockwave"));
+
     public static void register(IEventBus eventBus) {
         ENTITY_TYPES.register(eventBus);
     }
