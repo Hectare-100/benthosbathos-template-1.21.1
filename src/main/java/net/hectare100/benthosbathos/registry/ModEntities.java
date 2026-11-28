@@ -1,11 +1,7 @@
 package net.hectare100.benthosbathos.registry;
 
 import net.hectare100.benthosbathos.BenthosBathos;
-import net.hectare100.benthosbathos.entity.ImplosionBubbleEntity;
-import net.hectare100.benthosbathos.entity.NullShockwaveEntity;
-import net.hectare100.benthosbathos.entity.PhantasmalJellyfishEntity;
-import net.hectare100.benthosbathos.entity.SmallFishProjectile;
-import net.hectare100.benthosbathos.entity.SwordfishDuelistEntity;
+import net.hectare100.benthosbathos.entity.*;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -61,6 +57,15 @@ public class ModEntities {
                             .updateInterval(1)
                             .noSave()
                             .build("null_shockwave")
+            );
+
+    // フィールド追記（巨体モデルに合わせた仮の当たり判定サイズ: 幅3.5m × 高さ12.0m）
+    public static final DeferredHolder<EntityType<?>, EntityType<InnocentAbyssEntity>> INNOCENT_ABYSS =
+            ENTITY_TYPES.register("innocent_abyss", () ->
+                    EntityType.Builder.of(InnocentAbyssEntity::new, MobCategory.MONSTER)
+                            .sized(17.5f, 60.0f) // 3.5f × 12.0f の5倍サイズ
+                            .clientTrackingRange(160)
+                            .build("innocent_abyss")
             );
 
     public static void register(IEventBus eventBus) {

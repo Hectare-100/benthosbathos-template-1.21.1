@@ -14,6 +14,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.common.DeferredSpawnEggItem;
 
 import java.util.function.Supplier;
 
@@ -72,6 +73,16 @@ public class    ModItems {
                     .rarity(Rarity.EPIC)
                     .component(ModDataComponents.NULL_CASTER_DATA.get(), ModDataComponents.NullCasterData.DEFAULT)
             ));
+
+    public static final DeferredItem<Item> INNOCENT_ABYSS_SPAWN_EGG = ITEMS.register(
+            "innocent_abyss_spawn_egg",
+            () -> new DeferredSpawnEggItem(
+                    ModEntities.INNOCENT_ABYSS,
+                    0x0B1320,
+                    0xCBE8F8,
+                    new Item.Properties()
+            )
+    );
 
 
     // =========================================================================

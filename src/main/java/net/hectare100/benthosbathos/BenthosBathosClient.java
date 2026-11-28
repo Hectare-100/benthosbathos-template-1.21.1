@@ -9,6 +9,7 @@ import net.hectare100.benthosbathos.client.PhantasmalJellyfishRenderer;
 import net.hectare100.benthosbathos.client.SmallFishRenderer;
 import net.hectare100.benthosbathos.client.SwordfishDuelistRenderer;
 import net.hectare100.benthosbathos.client.particle.PaleAquaGlowParticle;
+import net.hectare100.benthosbathos.client.renderer.InnocentAbyssRenderer;
 import net.hectare100.benthosbathos.client.renderer.NullShockwaveRenderer;
 import net.hectare100.benthosbathos.item.NullCasterItem;
 import net.hectare100.benthosbathos.registry.ModDataComponents.NullCasterData;
@@ -46,11 +47,10 @@ import java.util.List;
 @EventBusSubscriber(modid = BenthosBathos.MODID, value = Dist.CLIENT)
 public class BenthosBathosClient {
 
-    // 前回tickでカメラが黒い水の中にいたかどうか（入水・出水の切り替わり検知用）
     private static boolean wasCameraInBlackWater = false;
 
     // =========================================================================
-    // 1. カスタムエンティティ（魔法召喚・投射物）のレンダラー登録
+    // 1. カスタムエンティティ（魔法召喚・投射物・ボス）のレンダラー登録
     // =========================================================================
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
@@ -64,6 +64,8 @@ public class BenthosBathosClient {
         event.registerEntityRenderer(ModEntities.PHANTASMAL_JELLYFISH.get(), PhantasmalJellyfishRenderer::new);
         // ヌルショックウェーブ
         event.registerEntityRenderer(ModEntities.NULL_SHOCKWAVE.get(), NullShockwaveRenderer::new);
+        // 無垢なる深淵
+        event.registerEntityRenderer(ModEntities.INNOCENT_ABYSS.get(), InnocentAbyssRenderer::new);
     }
 
     // =========================================================================
@@ -100,10 +102,8 @@ public class BenthosBathosClient {
                 Minecraft mc = Minecraft.getInstance();
                 if (mc.gameRenderer != null
                         && BlackWaterDarknessRenderer.isCameraInBlackWater(mc.gameRenderer.getMainCamera())) {
-                    // 液体の中から見上げたときはマット感をなくして透過させる
                     return BlackWaterVisualConfig.UNDERWATER_SURFACE_TINT_COLOR;
                 }
-                // 外から見るときは完全不透明なマット漆黒
                 return BlackWaterVisualConfig.SURFACE_TINT_COLOR;
             }
 
@@ -151,10 +151,8 @@ public class BenthosBathosClient {
         Camera camera = mc.gameRenderer.getMainCamera();
         boolean isNowInBlackWater = BlackWaterDarknessRenderer.isCameraInBlackWater(camera);
 
-        // 水中に入った瞬間、または外に出た瞬間だけ周囲のチャンクセクションを再描画
         if (isNowInBlackWater != wasCameraInBlackWater) {
             wasCameraInBlackWater = isNowInBlackWater;
-            // 海淵の祝福(36ブロック)時の視界範囲もカバーできるよう半径4チャンク(64ブロック)・上下3セクションを更新
             markSurroundingSectionsDirty(mc, camera.getPosition(), 4, 3);
         }
     }

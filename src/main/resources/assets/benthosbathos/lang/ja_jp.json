@@ -52,6 +52,9 @@
   "item.benthosbathos.benthos_crystal": "ベントス結晶",
   "item.benthosbathos.excited_benthos_crystal": "励起したベントス結晶",
 
-  "biome.benthosbathos.black_sea": "黒海"
+  "biome.benthosbathos.black_sea": "黒海",
+
+  "entity.benthosbathos.innocent_abyss": "無垢なる深淵",
+  "item.benthosbathos.innocent_abyss_spawn_egg": "無垢なる深淵のスポーンエッグ"
 
 }
