@@ -26,21 +26,19 @@ public class AbyssalCrescentSlashAttack implements BossAttackAction {
     }
 
     @Override
+    public InnocentAbyssAttackConfig.AttackSpec getSpec() {
+        return InnocentAbyssAttackConfig.ABYSSAL_CRESCENT_SLASH;
+    }
+
+    @Override
     public String getAnimationName() {
-        // GeckoLibのアニメーションJSONに定義するアニメーション名（未作成でもエラーにはなりません）
         return "attack_slash";
     }
 
     @Override
-    public boolean canUse(InnocentAbyssEntity boss, LivingEntity target, double distanceSqr) {
-        // 20ブロック以内であれば発動可能
-        return distanceSqr <= 20.0D * 20.0D;
-    }
-
-    @Override
     public int getWeight(InnocentAbyssEntity boss, LivingEntity target, double distanceSqr) {
-        // 10ブロック以内の近〜中距離では優先度高め
-        return distanceSqr <= 10.0D * 10.0D ? 35 : 20;
+        int baseWeight = getSpec().weight();
+        return distanceSqr <= 10.0D * 10.0D ? baseWeight + 15 : baseWeight;
     }
 
     @Override
@@ -55,7 +53,6 @@ public class AbyssalCrescentSlashAttack implements BossAttackAction {
 
     @Override
     public void tick(InnocentAbyssEntity boss, LivingEntity target, int tick) {
-        // 1. 予備動作フェーズ（0〜13 tick）：ターゲット方向へ向き直りつつ少し後退して溜める
         if (tick < DASH_START_TICK) {
             boss.getLookControl().setLookAt(target, 45.0F, 45.0F);
             this.lockedDirection = computeDirectionTo(boss, target);
@@ -73,7 +70,6 @@ public class AbyssalCrescentSlashAttack implements BossAttackAction {
             return;
         }
 
-        // 2. 突進フェーズ（14〜17 tick）：ロック方向へ高速移動
         if (tick < SLASH_HIT_TICK) {
             float yaw = (float) (Mth.atan2(this.lockedDirection.z, this.lockedDirection.x) * (180.0D / Math.PI)) - 90.0F;
             boss.setYRot(yaw);
@@ -85,14 +81,12 @@ public class AbyssalCrescentSlashAttack implements BossAttackAction {
             return;
         }
 
-        // 3. 斬撃ヒット判定（18 tick）
         if (tick == SLASH_HIT_TICK) {
             performSlashHit(boss);
             boss.setDeltaMovement(this.lockedDirection.scale(0.35D));
             return;
         }
 
-        // 4. 後隙フェーズ（19〜39 tick）：滑らかに減速
         boss.setDeltaMovement(boss.getDeltaMovement().scale(0.80D));
     }
 
@@ -105,7 +99,6 @@ public class AbyssalCrescentSlashAttack implements BossAttackAction {
         Vec3 forward = this.lockedDirection.normalize();
         double reach = 4.8D;
 
-        // 斬撃エフェクトとサウンド
         Vec3 slashCenter = origin.add(forward.scale(2.2D));
         serverLevel.sendParticles(ParticleTypes.SWEEP_ATTACK, slashCenter.x, slashCenter.y, slashCenter.z, 3, 0.6D, 0.3D, 0.6D, 0.0D);
         serverLevel.sendParticles(ParticleTypes.SCULK_SOUL, slashCenter.x, slashCenter.y, slashCenter.z, 18, 1.2D, 0.6D, 1.2D, 0.08D);
@@ -116,7 +109,6 @@ public class AbyssalCrescentSlashAttack implements BossAttackAction {
             baseDamage *= 1.25F;
         }
 
-        // 前方扇形範囲のエンティティへダメージ
         AABB hitBox = boss.getBoundingBox().inflate(reach);
         List<LivingEntity> victims = serverLevel.getEntitiesOfClass(
                 LivingEntity.class, hitBox,
@@ -129,7 +121,6 @@ public class AbyssalCrescentSlashAttack implements BossAttackAction {
             if (dist > reach || dist < 0.001D) {
                 continue;
             }
-            // 前方約110度（dot >= 0.55）以内なら命中
             double dot = forward.dot(toVictim.normalize());
             if (dot >= 0.55D) {
                 victim.hurt(boss.damageSources().mobAttack(boss), baseDamage);

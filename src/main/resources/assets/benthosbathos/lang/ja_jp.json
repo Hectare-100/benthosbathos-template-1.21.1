@@ -54,7 +54,18 @@
 
   "biome.benthosbathos.black_sea": "黒海",
 
-  "entity.benthosbathos.innocent_abyss": "無垢なる深淵",
-  "item.benthosbathos.innocent_abyss_spawn_egg": "無垢なる深淵のスポーンエッグ"
+  "entity.benthosbathos.innocent_abyss": "無垢なる深淵の分解者",
+  "item.benthosbathos.innocent_abyss_spawn_egg": "無垢なる深淵の分解者のスポーンエッグ",
+
+  "message.benthosbathos.boss_preparing": "%sは%sを準備している...",
+
+  "entity.benthosbathos.abyssal_implosion_bubble": "爆縮の純白泡",
+
+  "attack.benthosbathos.innocent_abyss.abyssal_crescent_slash": "テスト攻撃",
+  "attack.benthosbathos.innocent_abyss.toxic_bubble_barrage": "解体毒胞",
+  "attack.benthosbathos.innocent_abyss.starlight": "スターライト",
+  "attack.benthosbathos.innocent_abyss.abyssal_implosion_collapse": "深淵の爆縮崩壊",
+  "attack.benthosbathos.innocent_abyss.dismantling_ray": "解体の光条",
+  "entity.benthosbathos.dismantling_ray": "解体の光条"
 
 }

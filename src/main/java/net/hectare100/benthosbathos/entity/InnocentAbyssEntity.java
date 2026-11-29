@@ -8,6 +8,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -20,6 +21,7 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
@@ -39,18 +41,18 @@ import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
-import java.util.Collections;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
 public class InnocentAbyssEntity extends Monster implements GeoEntity {
+    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+    private final InnocentAbyssHateManager hateManager = new InnocentAbyssHateManager(this);
+
     private static final int SPAWN_ANIMATION_TICKS = 80;
+    // スポーン演出中の上昇速度（blocks/tick）
     private static final double SPAWN_ASCEND_SPEED = 0.045D;
-    private static final double BASIN_DETECT_RANGE = 144.0D;
 
     // メインゲージの実効モード定数
     public static final int MAIN_MODE_NORMAL = 0;   // 平常時（特殊ペナルティなし）
@@ -67,18 +69,8 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
     public static final int SUB_MODE_LOCKED = 3;    // ロック（端へスライド後、端到達からカウントダウン）
 
     public static final float SUB_SLIDER_LOCK_STEP_PER_TICK = 1.0F / 12.0F;
+    private static final float SUB_SLIDER_CURVE_EXPONENT = 2.5F;
     public static final float CENTER_ACCEL_MAX_BOOST = 2.2F;
-
-    // ダメージ下打ち制限 ＆ 2段階ソフトキャップ（インフレキラー）設定
-    private static final float LOW_DAMAGE_THRESHOLD = 15.0F;
-    private static final float LOW_DAMAGE_EXPONENT = 1.2F;
-    private static final float SOFT_CAP_THRESHOLD = 25.0F;
-    private static final float SOFT_CAP_SCALE = 7.5F;
-    private static final float INFLATION_CAP_THRESHOLD = 160.0F;
-    private static final float INFLATION_CAP_SCALE = 1.0F;
-    private static final float INFLATION_CAP_BASE = SOFT_CAP_THRESHOLD + SOFT_CAP_SCALE * (float) Math.log(
-            1.0D + ((INFLATION_CAP_THRESHOLD - SOFT_CAP_THRESHOLD) / SOFT_CAP_SCALE)
-    );
 
     private static final EntityDataAccessor<Boolean> IS_SPAWNING =
             SynchedEntityData.defineId(InnocentAbyssEntity.class, EntityDataSerializers.BOOLEAN);
@@ -101,15 +93,12 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
     private static final EntityDataAccessor<Float> SUB_SLIDER_HP_RATIO =
             SynchedEntityData.defineId(InnocentAbyssEntity.class, EntityDataSerializers.FLOAT);
 
-    private static final RawAnimation SPAWN_ANIM = RawAnimation.begin().thenPlayAndHold("spawn");
-
     // =========================================================================
-    // ワールド（Level）単位の共有サブスライダー ＆ 生存ボス追跡（全エンティティ走査を回避）
+    // ワールド（Level）単位で1つだけ存在する共有サブスライダー管理
     // =========================================================================
     private static final Map<Level, SharedSliderState> SHARED_SLIDERS = new WeakHashMap<>();
 
-    private static final class SharedSliderState {
-        final Set<InnocentAbyssEntity> activeBosses = Collections.newSetFromMap(new WeakHashMap<>());
+    private static class SharedSliderState {
         float pos = 0.5F;
         int dir = 1;
         int mode = SUB_MODE_NORMAL;
@@ -124,10 +113,20 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
     }
 
     // =========================================================================
-    // インスタンスフィールド
+    // ダメージ下打ち制限 ＆ 2段階ソフトキャップ（インフレキラー）設定
     // =========================================================================
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
-    private final InnocentAbyssHateManager hateManager = new InnocentAbyssHateManager(this);
+    private static final float LOW_DAMAGE_THRESHOLD = 15.0F;
+    private static final float LOW_DAMAGE_EXPONENT = 1.2F;
+    private static final float SOFT_CAP_THRESHOLD = 25.0F;
+    private static final float SOFT_CAP_SCALE = 7.5F;
+    private static final float INFLATION_CAP_THRESHOLD = 160.0F;
+    private static final float INFLATION_CAP_SCALE = 1.0F;
+    private static final float INFLATION_CAP_BASE = SOFT_CAP_THRESHOLD + SOFT_CAP_SCALE * (float) Math.log(
+            1.0D + ((INFLATION_CAP_THRESHOLD - SOFT_CAP_THRESHOLD) / SOFT_CAP_SCALE)
+    );
+
+    private static final RawAnimation SPAWN_ANIM = RawAnimation.begin().thenPlayAndHold("spawn");
+
     private final ServerBossEvent bossEvent = new ServerBossEvent(
             this.getDisplayName(),
             BossEvent.BossBarColor.PINK,
@@ -136,6 +135,7 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
 
     private int spawnTimer = 0;
 
+    // 記憶するスポーン定位置（上昇完了後の基準座標）
     @Nullable
     private Vec3 homePosition = null;
     private float homeYaw = 0.0F;
@@ -147,9 +147,7 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
 
         if (!level.isClientSide) {
             this.entityData.set(BOSS_BAR_ID, Optional.of(this.bossEvent.getId()));
-            SharedSliderState state = getSharedSlider(level);
-            state.activeBosses.add(this);
-            syncFromSharedSlider(state);
+            syncFromSharedSlider(getSharedSlider(level));
         }
     }
 
@@ -162,7 +160,7 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
                 .add(Attributes.ARMOR, 28.0D)
                 .add(Attributes.ARMOR_TOUGHNESS, 12.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
-                .add(Attributes.FOLLOW_RANGE, BASIN_DETECT_RANGE);
+                .add(Attributes.FOLLOW_RANGE, 144.0D);
     }
 
     @Override
@@ -179,6 +177,10 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         builder.define(SUB_SLIDER_HP_RATIO, 1.0F);
     }
 
+    public InnocentAbyssHateManager getHateManager() {
+        return this.hateManager;
+    }
+
     // プレイヤーやモブによる物理押し出しを完全に無効化
     @Override
     public boolean isPushable() {
@@ -187,14 +189,12 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
 
     @Override
     protected void doPush(Entity entity) {
+        // 他エンティティからの押し出しを受けない
     }
 
     @Override
     public void push(Entity entity) {
-    }
-
-    public InnocentAbyssHateManager getHateManager() {
-        return this.hateManager;
+        // 衝突時の速度加算を無効化
     }
 
     public Vec3 getHomePosition() {
@@ -249,10 +249,6 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         return this.entityData.get(SUB_SLIDER_STEP);
     }
 
-    public float getHpRatio() {
-        return Mth.clamp(this.getHealth() / this.getMaxHealth(), 0.0F, 1.0F);
-    }
-
     public static int resolveActiveMainMode(float hpRatio, long gameTime) {
         if (hpRatio <= 0.25F) {
             int slot = (int) (Math.floorDiv(gameTime, LAST_PHASE_ROTATION_TICKS) % 3L);
@@ -284,7 +280,8 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         float normalizedCenter = Mth.clamp(1.0F - (distFromCenter / 0.40F), 0.0F, 1.0F);
         float centerWeight = normalizedCenter * normalizedCenter;
 
-        return baseStepPerTick * (1.0F + CENTER_ACCEL_MAX_BOOST * belowHalfFactor * centerWeight);
+        float speedMultiplier = 1.0F + (CENTER_ACCEL_MAX_BOOST * belowHalfFactor * centerWeight);
+        return baseStepPerTick * speedMultiplier;
     }
 
     public float getEffectiveSubSliderStepPerTick() {
@@ -335,15 +332,21 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new InnocentAbyssCombatGoal(this));
-        this.goalSelector.addGoal(2, new LookAtPlayerGoal(this, Player.class, (float) BASIN_DETECT_RANGE));
+        this.goalSelector.addGoal(2, new LookAtPlayerGoal(this, Player.class, 144.0F));
 
         this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
         this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, false));
+        // 敵対モブ（カタクリズム等のボスを含む）も自動索敵して攻撃対象にする
+        this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(
+                this, Mob.class, 10, false, false,
+                target -> this.hateManager.isValidCombatTarget(target)
+        ));
     }
 
     @Override
     public void aiStep() {
         if (this.isSpawning()) {
+            // spawnアニメーション再生中にゆっくり上昇する
             this.setDeltaMovement(0.0D, SPAWN_ASCEND_SPEED, 0.0D);
             super.aiStep();
             if (!this.level().isClientSide) {
@@ -351,6 +354,7 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
                 if (this.spawnTimer >= SPAWN_ANIMATION_TICKS) {
                     this.setSpawning(false);
                     this.setDeltaMovement(Vec3.ZERO);
+                    // 上昇完了時の座標と向きを「スポーン定位置」として記憶
                     this.homePosition = this.position();
                     this.homeYaw = this.getYRot();
                 }
@@ -369,11 +373,9 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
-        this.bossEvent.setProgress(getHpRatio());
+        this.bossEvent.setProgress(this.getHealth() / this.getMaxHealth());
 
         SharedSliderState state = getSharedSlider(this.level());
-        state.activeBosses.add(this);
-
         long gameTime = this.level().getGameTime();
         if (state.lastUpdatedGameTime != gameTime) {
             state.lastUpdatedGameTime = gameTime;
@@ -394,7 +396,7 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
     // ワールド共通サブスライダーの毎tick更新・状態遷移
     // =========================================================================
     private void tickSharedSubSlider(SharedSliderState state) {
-        float hpRatio = getLowestWorldBossHpRatio(state);
+        float hpRatio = getLowestWorldBossHpRatio();
         state.hpRatio = hpRatio;
         float cycleSeconds = 2.0F + 2.0F * hpRatio;
         state.stepPerTick = 1.0F / (cycleSeconds * 10.0F);
@@ -445,15 +447,13 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         state.pos = Mth.clamp(state.pos, 0.0F, 1.0F);
     }
 
-    private float getLowestWorldBossHpRatio(SharedSliderState state) {
+    private float getLowestWorldBossHpRatio() {
         float minRatio = getHpRatio();
-        Iterator<InnocentAbyssEntity> it = state.activeBosses.iterator();
-        while (it.hasNext()) {
-            InnocentAbyssEntity boss = it.next();
-            if (boss == null || !boss.isAlive() || boss.isRemoved() || boss.level() != this.level()) {
-                it.remove();
-            } else {
-                minRatio = Math.min(minRatio, boss.getHpRatio());
+        if (this.level() instanceof ServerLevel serverLevel) {
+            for (var entity : serverLevel.getAllEntities()) {
+                if (entity instanceof InnocentAbyssEntity other && other.isAlive()) {
+                    minRatio = Math.min(minRatio, other.getHpRatio());
+                }
             }
         }
         return minRatio;
@@ -466,11 +466,15 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         }
     }
 
-    private static int getChanceDurationTicks(float hpRatio) {
+    public float getHpRatio() {
+        return Mth.clamp(this.getHealth() / this.getMaxHealth(), 0.0F, 1.0F);
+    }
+
+    private int getChanceDurationTicks(float hpRatio) {
         return Math.max(1, Math.round((2.0F + 2.0F * hpRatio) * 20.0F));
     }
 
-    private static int getLockDurationTicks(float hpRatio) {
+    private int getLockDurationTicks(float hpRatio) {
         return Math.max(1, Math.round((3.0F - 2.0F * hpRatio) * 20.0F));
     }
 
@@ -478,17 +482,19 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         int mode = this.level().isClientSide ? this.getSubSliderMode() : getSharedSlider(this.level()).mode;
         float pos = this.level().isClientSide ? this.getSubSliderPos() : getSharedSlider(this.level()).pos;
 
-        if (mode == SUB_MODE_LOCKED || pos <= 0.10F || pos >= 0.90F) {
+        if (mode == SUB_MODE_LOCKED) {
+            return 0.0F;
+        }
+        if (pos <= 0.10F || pos >= 0.90F) {
             return 0.0F;
         }
         float distFromCenter = Math.abs(pos - 0.50F);
         float normalized = Mth.clamp(1.0F - (distFromCenter / 0.40F), 0.0F, 1.0F);
-        // normalized^2.5 を高速計算
         return normalized * normalized * Mth.sqrt(normalized);
     }
 
     // =========================================================================
-    // 被弾時のヘイト加算・サブスライダー判定・メイン形態効果・軽減チェーン
+    // 被弾時のサブスライダー判定（プレイヤー限定）・メイン形態効果・軽減チェーン
     // =========================================================================
     @Override
     public boolean hurt(DamageSource source, float amount) {
@@ -498,39 +504,42 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
                     this.hateManager.addThreat(attacker, amount);
                 }
 
-                SharedSliderState state = getSharedSlider(this.level());
-                float worldHpRatio = getLowestWorldBossHpRatio(state);
-                boolean isValidHitFrame = (this.invulnerableTime <= 10 || amount > this.lastHurt);
+                // プレイヤーからの攻撃のみサブゲージのシステムを適用する（モブの攻撃は対象外）
+                if (source.getEntity() instanceof Player) {
+                    SharedSliderState state = getSharedSlider(this.level());
+                    float worldHpRatio = getLowestWorldBossHpRatio();
+                    boolean isValidHitFrame = (this.invulnerableTime <= 10 || amount > this.lastHurt);
 
-                if (state.mode == SUB_MODE_LOCKED) {
-                    state.timer = getLockDurationTicks(worldHpRatio);
-                    syncFromSharedSlider(state);
-                    if (isValidHitFrame) {
-                        applyMainModePhaseEffects(source, amount, 0.0F);
+                    if (state.mode == SUB_MODE_LOCKED) {
+                        state.timer = getLockDurationTicks(worldHpRatio);
+                        syncFromSharedSlider(state);
+                        if (isValidHitFrame) {
+                            applyMainModePhaseEffects(source, amount, 0.0F);
+                        }
+                        return false;
                     }
-                    return false;
-                }
 
-                if (state.mode == SUB_MODE_COOLDOWN) {
-                    state.dir = state.pos < 0.5F ? -1 : 1;
-                    state.mode = SUB_MODE_LOCKED;
-                    state.timer = getLockDurationTicks(worldHpRatio);
-                    syncFromSharedSlider(state);
-                    playBossSound(SoundEvents.WITHER_BREAK_BLOCK, 4.0F, 1.0F);
-                    if (isValidHitFrame) {
-                        applyMainModePhaseEffects(source, amount, 0.0F);
+                    if (state.mode == SUB_MODE_COOLDOWN) {
+                        state.dir = state.pos < 0.5F ? -1 : 1;
+                        state.mode = SUB_MODE_LOCKED;
+                        state.timer = getLockDurationTicks(worldHpRatio);
+                        syncFromSharedSlider(state);
+                        playBossSound(SoundEvents.WITHER_BREAK_BLOCK, 4.0F, 1.0F);
+                        if (isValidHitFrame) {
+                            applyMainModePhaseEffects(source, amount, 0.0F);
+                        }
+                        return false;
                     }
-                    return false;
-                }
 
-                float subMult = getSubSliderDamageMultiplier();
+                    float subMult = getSubSliderDamageMultiplier();
 
-                if (isValidHitFrame) {
-                    applyMainModePhaseEffects(source, amount, subMult);
-                }
+                    if (isValidHitFrame) {
+                        applyMainModePhaseEffects(source, amount, subMult);
+                    }
 
-                if (state.mode == SUB_MODE_NORMAL && subMult <= 0.0F) {
-                    return false;
+                    if (state.mode == SUB_MODE_NORMAL && subMult <= 0.0F) {
+                        return false;
+                    }
                 }
             }
         }
@@ -552,17 +561,21 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
             return;
         }
 
-        float effectValue = deductedRatio * rawPlayerDamage;
-        if (effectValue <= 0.0F) {
-            return;
+        if (activeMode == MAIN_MODE_HEAL && this.isAlive()) {
+            float healAmount = deductedRatio * rawPlayerDamage;
+            if (healAmount > 0.0F) {
+                this.heal(healAmount);
+                this.bossEvent.setProgress(this.getHealth() / this.getMaxHealth());
+            }
         }
 
-        if (activeMode == MAIN_MODE_HEAL && this.isAlive()) {
-            this.heal(effectValue);
-            this.bossEvent.setProgress(getHpRatio());
-        } else if (activeMode == MAIN_MODE_ANTI) {
-            if (source.getEntity() instanceof Player player && player.isAlive()) {
-                player.hurt(this.damageSources().thorns(this), effectValue);
+        if (activeMode == MAIN_MODE_ANTI) {
+            float reflectedDamage = deductedRatio * rawPlayerDamage;
+            if (reflectedDamage > 0.0F) {
+                Entity attacker = source.getEntity();
+                if (attacker instanceof Player player && player.isAlive()) {
+                    player.hurt(this.damageSources().thorns(this), reflectedDamage);
+                }
             }
         }
     }
@@ -570,17 +583,20 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
     @Override
     protected void actuallyHurt(DamageSource damageSource, float damageAmount) {
         if (!damageSource.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-            float subMult = getSubSliderDamageMultiplier();
-            damageAmount *= subMult;
+            // プレイヤーからの攻撃のみサブスライダー倍率とチャンス移行を適用（モブは対象外）
+            if (damageSource.getEntity() instanceof Player) {
+                float subMult = getSubSliderDamageMultiplier();
+                damageAmount *= subMult;
 
-            if (!this.level().isClientSide && damageAmount > 0.0F) {
-                SharedSliderState state = getSharedSlider(this.level());
-                if (state.mode == SUB_MODE_NORMAL) {
-                    state.mode = SUB_MODE_CHANCE;
-                    state.timer = getChanceDurationTicks(getLowestWorldBossHpRatio(state));
-                    syncFromSharedSlider(state);
-                    playBossSound(SoundEvents.GENERIC_EXPLODE.value(), 4.0F, 1.0F);
-                    playBossSound(SoundEvents.PLAYER_LEVELUP, 4.0F, 1.0F);
+                if (!this.level().isClientSide && damageAmount > 0.0F) {
+                    SharedSliderState state = getSharedSlider(this.level());
+                    if (state.mode == SUB_MODE_NORMAL) {
+                        state.mode = SUB_MODE_CHANCE;
+                        state.timer = getChanceDurationTicks(getLowestWorldBossHpRatio());
+                        syncFromSharedSlider(state);
+                        playBossSound(SoundEvents.GENERIC_EXPLODE.value(), 4.0F, 1.0F);
+                        playBossSound(SoundEvents.PLAYER_LEVELUP, 4.0F, 1.0F);
+                    }
                 }
             }
 
@@ -589,7 +605,7 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         super.actuallyHurt(damageSource, damageAmount);
     }
 
-    private static float applyDamageCaps(float damage) {
+    private float applyDamageCaps(float damage) {
         if (damage <= 0.0F) {
             return 0.0F;
         }

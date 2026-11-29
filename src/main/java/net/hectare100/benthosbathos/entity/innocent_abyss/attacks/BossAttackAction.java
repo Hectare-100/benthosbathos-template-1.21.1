@@ -1,24 +1,63 @@
 package net.hectare100.benthosbathos.entity.innocent_abyss.attacks;
 
+import net.hectare100.benthosbathos.BenthosBathos;
 import net.hectare100.benthosbathos.entity.InnocentAbyssEntity;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.LivingEntity;
 
 public interface BossAttackAction {
 
     String getId();
 
+    InnocentAbyssAttackConfig.AttackSpec getSpec();
+
+    default String getTranslationKey() {
+        return "attack." + BenthosBathos.MODID + ".innocent_abyss." + getId();
+    }
+
+    default Component getDisplayName() {
+        return Component.translatable(getTranslationKey());
+    }
+
     String getAnimationName();
 
-    boolean canUse(InnocentAbyssEntity boss, LivingEntity target, double distanceSqr);
+    default boolean canUse(InnocentAbyssEntity boss, LivingEntity target, double distanceSqr) {
+        return getSpec().isWithinRange(distanceSqr);
+    }
 
-    int getWeight(InnocentAbyssEntity boss, LivingEntity target, double distanceSqr);
+    default int getWeight(InnocentAbyssEntity boss, LivingEntity target, double distanceSqr) {
+        return getSpec().weight();
+    }
 
     /**
-     * 抽選で選ばれた際、フィールドに残留物がある等の理由で「他の技を選び直すべきか」を返す。
-     * 他に使用可能な技が存在する場合のみ、この技を除外して再抽選が行われる。
+     * 直前と同じ技が連続で抽選される際の重み倍率（0.0 = 他に候補があれば選ばない）
      */
+    default double getRepeatWeightMultiplier(InnocentAbyssEntity boss) {
+        return getSpec().repeatMultiplier();
+    }
+
+    default int getTelegraphTicks(InnocentAbyssEntity boss) {
+        return getSpec().resolveTelegraph(boss);
+    }
+
+    default int getStunTicks(InnocentAbyssEntity boss) {
+        return getSpec().resolveStun(boss);
+    }
+
+    default int getCooldownTicks(InnocentAbyssEntity boss) {
+        return getSpec().resolveCooldown(boss);
+    }
+
     default boolean shouldReroll(InnocentAbyssEntity boss) {
         return false;
+    }
+
+    default void onTelegraphStart(InnocentAbyssEntity boss, LivingEntity target) {
+    }
+
+    default void onTelegraphTick(InnocentAbyssEntity boss, LivingEntity target, int telegraphTick, int maxTelegraphTicks) {
+        boss.getLookControl().setLookAt(target, 25.0F, 25.0F);
+        boss.setDeltaMovement(boss.getDeltaMovement().scale(0.75D));
     }
 
     void start(InnocentAbyssEntity boss, LivingEntity target);
@@ -26,6 +65,10 @@ public interface BossAttackAction {
     void tick(InnocentAbyssEntity boss, LivingEntity target, int tick);
 
     boolean isFinished(InnocentAbyssEntity boss, int tick);
+
+    default void onStunTick(InnocentAbyssEntity boss, int stunTick, int maxStunTicks) {
+        boss.setDeltaMovement(boss.getDeltaMovement().scale(0.70D));
+    }
 
     default void stop(InnocentAbyssEntity boss) {
         boss.setAttackAnimation("");

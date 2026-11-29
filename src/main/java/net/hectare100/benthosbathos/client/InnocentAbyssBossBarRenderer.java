@@ -142,12 +142,20 @@ public class InnocentAbyssBossBarRenderer {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || mc.options.hideGui) return;
 
+        // メインハンドが素手ならサブゲージを表示しない
+        if (mc.player.getMainHandItem().isEmpty()) {
+            return;
+        }
+
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(true);
 
+        // 視線方向にいる無垢なる深淵を1体検索（複数いても1つだけ取得）
         InnocentAbyssEntity lookedBoss = findBossInLineOfSight(mc, partialTick);
         if (lookedBoss == null) {
             return;
         }
+
+        // （以降の描画処理はそのまま）
 
         ResourceLocation tex = resolveTexture(mc);
         if (tex == null) {

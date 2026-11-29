@@ -7,7 +7,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -27,9 +26,9 @@ public class StarlightAttack implements BossAttackAction {
     private static final double SKY_HEIGHT_ABOVE_BOSS = 32.0D;
     private static final double SKY_AREA_SIZE = 81.0D;
 
-    // フィナーレ巨大星の召喚高度（頭上45マス）と2倍サイズ（14.0F -> 28.0F）
+    // フィナーレ巨大星の召喚高度（頭上45マス）と超巨大スケール
     private static final double FINALE_HEIGHT_ABOVE_HEAD = 45.0D;
-    private static final float FINALE_STAR_SCALE = 28.0F;
+    private static final float FINALE_STAR_SCALE = 14.0F;
 
     private final List<LivingEntity> assignedTargets = new ArrayList<>(TOTAL_SHOTS);
     private final List<StarlightProjectileEntity> summonedStars = new ArrayList<>(TOTAL_SHOTS);
@@ -46,18 +45,13 @@ public class StarlightAttack implements BossAttackAction {
     }
 
     @Override
+    public InnocentAbyssAttackConfig.AttackSpec getSpec() {
+        return InnocentAbyssAttackConfig.STARLIGHT;
+    }
+
+    @Override
     public String getAnimationName() {
         return "attack_starlight";
-    }
-
-    @Override
-    public boolean canUse(InnocentAbyssEntity boss, LivingEntity target, double distanceSqr) {
-        return distanceSqr <= 144.0D * 144.0D;
-    }
-
-    @Override
-    public int getWeight(InnocentAbyssEntity boss, LivingEntity target, double distanceSqr) {
-        return 45;
     }
 
     @Override
@@ -89,29 +83,29 @@ public class StarlightAttack implements BossAttackAction {
 
     private void buildBiasedTargetList(InnocentAbyssEntity boss, @Nullable LivingEntity fallbackTarget) {
         this.assignedTargets.clear();
-        List<Player> rankedPlayers = boss.getHateManager().getPlayersSortedByThreat();
+        List<LivingEntity> rankedTargets = boss.getHateManager().getTargetsSortedByThreat();
 
-        if (rankedPlayers.isEmpty()) {
+        if (rankedTargets.isEmpty()) {
             if (fallbackTarget != null && fallbackTarget.isAlive()) {
                 addRepeated(fallbackTarget, TOTAL_SHOTS);
             }
             return;
         }
 
-        int count = rankedPlayers.size();
+        int count = rankedTargets.size();
         if (count == 1) {
-            addRepeated(rankedPlayers.get(0), TOTAL_SHOTS);
+            addRepeated(rankedTargets.get(0), TOTAL_SHOTS);
         } else if (count == 2) {
-            addRepeated(rankedPlayers.get(0), 4);
-            addRepeated(rankedPlayers.get(1), 2);
+            addRepeated(rankedTargets.get(0), 4);
+            addRepeated(rankedTargets.get(1), 2);
         } else if (count == 3) {
-            addRepeated(rankedPlayers.get(0), 3);
-            addRepeated(rankedPlayers.get(1), 2);
-            addRepeated(rankedPlayers.get(2), 1);
+            addRepeated(rankedTargets.get(0), 3);
+            addRepeated(rankedTargets.get(1), 2);
+            addRepeated(rankedTargets.get(2), 1);
         } else {
-            addRepeated(rankedPlayers.get(0), 3);
+            addRepeated(rankedTargets.get(0), 3);
             for (int i = 0; i < TOTAL_SHOTS - 3; i++) {
-                this.assignedTargets.add(rankedPlayers.get(1 + (i % (count - 1))));
+                this.assignedTargets.add(rankedTargets.get(1 + (i % (count - 1))));
             }
         }
 
@@ -135,12 +129,12 @@ public class StarlightAttack implements BossAttackAction {
             return fallback;
         }
         AABB basinBox = boss.getBoundingBox().inflate(144.0D);
-        List<Player> nearbyPlayers = boss.level().getEntitiesOfClass(
-                Player.class, basinBox,
-                p -> p.isAlive() && !p.isSpectator() && !p.isCreative()
+        List<LivingEntity> nearbyTargets = boss.level().getEntitiesOfClass(
+                LivingEntity.class, basinBox,
+                e -> boss.getHateManager().isValidCombatTarget(e)
         );
-        return nearbyPlayers.stream()
-                .min(Comparator.comparingDouble(p -> p.distanceToSqr(boss)))
+        return nearbyTargets.stream()
+                .min(Comparator.comparingDouble(e -> e.distanceToSqr(boss)))
                 .orElse(null);
     }
 
@@ -181,10 +175,10 @@ public class StarlightAttack implements BossAttackAction {
             }
         }
 
-        // 3. 6発すべてが落ちきった後にフィナーレ巨大星を頭上45マスへ召喚（対象プレイヤーを渡す）
+        // 3. 6発すべてが撃ち終わり、完全に落ちきった後にフィナーレ巨大星を頭上45マスへ召喚
         if (!this.finaleSummoned && areAllInitialStarsFinished()) {
             this.finaleSummoned = true;
-            this.finaleStar = summonFinaleGiantStar(serverLevel, boss, activeLookTarget);
+            this.finaleStar = summonFinaleGiantStar(serverLevel, boss);
         }
     }
 
@@ -236,23 +230,16 @@ public class StarlightAttack implements BossAttackAction {
         return orb;
     }
 
-    private StarlightProjectileEntity summonFinaleGiantStar(ServerLevel level, InnocentAbyssEntity boss,
-                                                            @Nullable LivingEntity target) {
+    /**
+     * フィナーレ：無垢なる深淵の頭上45マスに超巨大な星を召喚（3秒後に低速・定速で降下）
+     */
+    private StarlightProjectileEntity summonFinaleGiantStar(ServerLevel level, InnocentAbyssEntity boss) {
         double finaleY = boss.getBoundingBox().maxY + FINALE_HEIGHT_ABOVE_HEAD;
         Vec3 spawnPos = new Vec3(boss.getX(), finaleY, boss.getZ());
 
-        Vec3 initialDir = new Vec3(0.0D, -1.0D, 0.0D);
-        if (target != null && target.isAlive()) {
-            Vec3 targetPos = target.position().add(0.0D, 0.25D, 0.0D);
-            Vec3 toTarget = targetPos.subtract(spawnPos);
-            if (toTarget.lengthSqr() > 1.0E-4D) {
-                initialDir = toTarget.normalize();
-            }
-        }
-
         StarlightProjectileEntity giantStar = new StarlightProjectileEntity(
-                level, boss, target,
-                initialDir,
+                level, boss, null,
+                new Vec3(0.0D, -1.0D, 0.0D),
                 StarlightProjectileEntity.FINALE_DESCENT_SPEED,
                 FINALE_STAR_SCALE,
                 true
@@ -260,6 +247,7 @@ public class StarlightAttack implements BossAttackAction {
         giantStar.setPos(spawnPos.x, spawnPos.y - giantStar.getBbHeight() * 0.5D, spawnPos.z);
         level.addFreshEntity(giantStar);
 
+        // フィナーレ星出現の重厚な予兆音
         level.playSound(
                 null, boss.getX(), boss.getY(), boss.getZ(),
                 SoundEvents.END_PORTAL_SPAWN, SoundSource.HOSTILE,
@@ -276,9 +264,11 @@ public class StarlightAttack implements BossAttackAction {
 
     @Override
     public boolean isFinished(InnocentAbyssEntity boss, int tick) {
+        // 1. まず通常6発がすべて撃ち終わり、落ちきるまでは終わらない
         if (!areAllInitialStarsFinished()) {
             return false;
         }
+        // 2. フィナーレ巨大星が召喚され、着弾（および多段階バースト）を終えるまで次の攻撃を行わない
         if (!this.finaleSummoned || this.finaleStar == null) {
             return false;
         }

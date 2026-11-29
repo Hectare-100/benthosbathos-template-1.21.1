@@ -5,6 +5,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -23,7 +25,7 @@ public class InnocentAbyssHateManager {
     private final Map<UUID, Float> threatMap = new HashMap<>();
 
     @Nullable
-    private UUID lastFocusedPlayerId = null;
+    private UUID lastFocusedTargetId = null;
     private int consecutiveFocusCount = 0;
     private int nextReevaluateTicks = 60;
 
@@ -32,33 +34,33 @@ public class InnocentAbyssHateManager {
     }
 
     /**
-     * 被弾時に攻撃者へヘイトを加算する
+     * 攻撃対象として有効か判定する（プレイヤー、または同族以外の敵対モブ限定）
+     */
+    public boolean isValidCombatTarget(@Nullable LivingEntity entity) {
+        if (entity == null || !entity.isAlive() || entity.isRemoved() || entity == this.boss) {
+            return false;
+        }
+        if (entity instanceof InnocentAbyssEntity || this.boss.isAlliedTo(entity)) {
+            return false;
+        }
+        if (entity instanceof Player player) {
+            return !player.isSpectator() && !player.isCreative();
+        }
+        // 敵対モブ（Enemyインターフェース実装、またはMONSTERカテゴリ）に限定
+        return entity instanceof Enemy || entity.getType().getCategory() == MobCategory.MONSTER;
+    }
+
+    /**
+     * 被弾時に攻撃者（プレイヤー・敵対モブ）へヘイトを加算する
      */
     public void addThreat(@Nullable LivingEntity attacker, float amount) {
-        if (attacker instanceof Player player && isValidTarget(player)) {
-            UUID id = player.getUUID();
+        if (isValidCombatTarget(attacker)) {
+            UUID id = attacker.getUUID();
             float current = this.threatMap.getOrDefault(id, 0.0F);
             float added = Mth.clamp(amount, 2.0F, 60.0F);
             this.threatMap.put(id, Math.min(250.0F, current + added));
         }
     }
-
-
-    /**
-     * 盆地内の有効プレイヤーを蓄積ヘイトが高い順（同率時は現在のターゲット優先）に並べて返す
-     */
-    public List<Player> getPlayersSortedByThreat() {
-        List<Player> players = findValidPlayersInBasin();
-        LivingEntity currentTarget = this.boss.getTarget();
-
-        players.sort((a, b) -> {
-            float threatA = this.threatMap.getOrDefault(a.getUUID(), 0.0F) + (a == currentTarget ? 5.0F : 0.0F);
-            float threatB = this.threatMap.getOrDefault(b.getUUID(), 0.0F) + (b == currentTarget ? 5.0F : 0.0F);
-            return Float.compare(threatB, threatA);
-        });
-        return players;
-    }
-
 
     /**
      * 毎tickのヘイト減衰と変則リターゲット判定
@@ -100,19 +102,47 @@ public class InnocentAbyssHateManager {
     }
 
     /**
-     * 盆地内の全有効プレイヤーから動的重み付き抽選でターゲットを決定する
+     * 盆地内の有効ターゲット（プレイヤー＋敵対モブ）を蓄積ヘイトが高い順に並べて返す
+     */
+    public List<LivingEntity> getTargetsSortedByThreat() {
+        List<LivingEntity> targets = findValidTargetsInBasin();
+        LivingEntity currentTarget = this.boss.getTarget();
+
+        targets.sort((a, b) -> {
+            float threatA = this.threatMap.getOrDefault(a.getUUID(), 0.0F) + (a == currentTarget ? 5.0F : 0.0F);
+            float threatB = this.threatMap.getOrDefault(b.getUUID(), 0.0F) + (b == currentTarget ? 5.0F : 0.0F);
+            return Float.compare(threatB, threatA);
+        });
+        return targets;
+    }
+
+    /**
+     * 互換用（プレイヤーのみ欲しい場合）
+     */
+    public List<Player> getPlayersSortedByThreat() {
+        List<Player> players = new ArrayList<>();
+        for (LivingEntity target : getTargetsSortedByThreat()) {
+            if (target instanceof Player player) {
+                players.add(player);
+            }
+        }
+        return players;
+    }
+
+    /**
+     * 盆地内の全有効ターゲットから動的重み付き抽選でターゲットを決定する
      */
     public void reevaluateTarget() {
-        List<Player> candidates = findValidPlayersInBasin();
+        List<LivingEntity> candidates = findValidTargetsInBasin();
         if (candidates.isEmpty()) {
             this.boss.setTarget(null);
-            this.lastFocusedPlayerId = null;
+            this.lastFocusedTargetId = null;
             this.consecutiveFocusCount = 0;
             return;
         }
 
         if (candidates.size() == 1) {
-            Player sole = candidates.get(0);
+            LivingEntity sole = candidates.get(0);
             this.boss.setTarget(sole);
             updateFocusHistory(sole.getUUID());
             return;
@@ -122,15 +152,15 @@ public class InnocentAbyssHateManager {
         Vec3 home = this.boss.getHomePosition();
 
         // 約30%の確率で「気まぐれ視線変更」：直前まで狙っていた相手以外からランダム選出
-        if (this.lastFocusedPlayerId != null && rand.nextFloat() < 0.30F) {
-            List<Player> others = new ArrayList<>();
-            for (Player p : candidates) {
-                if (!p.getUUID().equals(this.lastFocusedPlayerId)) {
-                    others.add(p);
+        if (this.lastFocusedTargetId != null && rand.nextFloat() < 0.30F) {
+            List<LivingEntity> others = new ArrayList<>();
+            for (LivingEntity e : candidates) {
+                if (!e.getUUID().equals(this.lastFocusedTargetId)) {
+                    others.add(e);
                 }
             }
             if (!others.isEmpty()) {
-                Player whimsicalPick = others.get(rand.nextInt(others.size()));
+                LivingEntity whimsicalPick = others.get(rand.nextInt(others.size()));
                 this.boss.setTarget(whimsicalPick);
                 updateFocusHistory(whimsicalPick.getUUID());
                 return;
@@ -141,17 +171,17 @@ public class InnocentAbyssHateManager {
         double[] weights = new double[candidates.size()];
 
         for (int i = 0; i < candidates.size(); i++) {
-            Player player = candidates.get(i);
-            UUID id = player.getUUID();
+            LivingEntity candidate = candidates.get(i);
+            UUID id = candidate.getUUID();
 
             float accumulatedThreat = this.threatMap.getOrDefault(id, 0.0F);
-            double dist = Math.sqrt(player.distanceToSqr(home));
+            double dist = Math.sqrt(candidate.distanceToSqr(home));
             double proximityBonus = Mth.clamp((BASIN_RANGE - dist) / BASIN_RANGE, 0.0D, 1.0D) * 20.0D;
             double jitter = 5.0D + rand.nextDouble() * 20.0D;
 
             double weight = 25.0D + accumulatedThreat + proximityBonus + jitter;
 
-            if (id.equals(this.lastFocusedPlayerId)) {
+            if (id.equals(this.lastFocusedTargetId)) {
                 double fatigue = Math.pow(0.55D, Math.min(4, this.consecutiveFocusCount));
                 weight *= fatigue;
             }
@@ -162,7 +192,7 @@ public class InnocentAbyssHateManager {
 
         double roll = rand.nextDouble() * totalWeight;
         double cumulative = 0.0D;
-        Player chosen = candidates.get(0);
+        LivingEntity chosen = candidates.get(0);
         for (int i = 0; i < candidates.size(); i++) {
             cumulative += weights[i];
             if (roll < cumulative) {
@@ -176,24 +206,20 @@ public class InnocentAbyssHateManager {
     }
 
     private void updateFocusHistory(UUID chosenId) {
-        if (chosenId.equals(this.lastFocusedPlayerId)) {
+        if (chosenId.equals(this.lastFocusedTargetId)) {
             this.consecutiveFocusCount++;
         } else {
-            this.lastFocusedPlayerId = chosenId;
+            this.lastFocusedTargetId = chosenId;
             this.consecutiveFocusCount = 1;
         }
     }
 
-    private List<Player> findValidPlayersInBasin() {
+    private List<LivingEntity> findValidTargetsInBasin() {
         Vec3 home = this.boss.getHomePosition();
         AABB basinBox = new AABB(home, home).inflate(BASIN_RANGE);
         return this.boss.level().getEntitiesOfClass(
-                Player.class, basinBox,
-                p -> isValidTarget(p) && p.distanceToSqr(home) <= BASIN_RANGE * BASIN_RANGE
+                LivingEntity.class, basinBox,
+                e -> isValidCombatTarget(e) && e.distanceToSqr(home) <= BASIN_RANGE * BASIN_RANGE
         );
-    }
-
-    private boolean isValidTarget(Player player) {
-        return player.isAlive() && !player.isSpectator() && !player.isCreative();
     }
 }

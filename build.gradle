@@ -127,6 +127,9 @@ dependencies {
     localRuntime "maven.modrinth:Hrfqig7V:ySi6ZEae"
     localRuntime "maven.modrinth:Zm4WpKEh:85Ce54fC"
     localRuntime "maven.modrinth:lfHFW1mp:CtFE7hwT" // map
+    localRuntime "maven.modrinth:46KJle7n:695vQRhD"//カタクリズム
+    localRuntime "maven.modrinth:FoVacERa:fTRMVgyZ"
+    localRuntime "maven.modrinth:qANg5Jrr:HXD8kS5O"//c4me
 
     // 4. バイオーム・ワールド生成ライブラリ（TerraBlender）
     implementation "com.github.glitchfiend:TerraBlender-neoforge:1.21.1-4.1.0.8"

@@ -100,6 +100,26 @@ public class ModEntities {
                     .updateInterval(1)
                     .build("starlight_shockwave"));
 
+    public static final DeferredHolder<EntityType<?>, EntityType<AbyssalImplosionBubbleEntity>> ABYSSAL_IMPLOSION_BUBBLE =
+            ENTITY_TYPES.register("abyssal_implosion_bubble", () ->
+                    EntityType.Builder.<AbyssalImplosionBubbleEntity>of(AbyssalImplosionBubbleEntity::new, MobCategory.MISC)
+                            .sized(1.0F, 1.0F)
+                            .clientTrackingRange(128)
+                            .updateInterval(1)
+                            .noSave()
+                            .build("abyssal_implosion_bubble")
+            );
+
+    public static final DeferredHolder<EntityType<?>, EntityType<DismantlingRayEntity>> DISMANTLING_RAY =
+            ENTITY_TYPES.register("dismantling_ray", () ->
+                    EntityType.Builder.<DismantlingRayEntity>of(DismantlingRayEntity::new, MobCategory.MISC)
+                            .sized(0.5F, 0.5F)
+                            .clientTrackingRange(384)
+                            .updateInterval(1)
+                            .noSave()
+                            .build("dismantling_ray")
+            );
+
     public static void register(IEventBus eventBus) {
         ENTITY_TYPES.register(eventBus);
     }

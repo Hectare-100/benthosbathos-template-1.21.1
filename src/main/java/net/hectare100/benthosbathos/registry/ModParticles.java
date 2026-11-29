@@ -13,7 +13,11 @@ public class ModParticles {
             DeferredRegister.create(Registries.PARTICLE_TYPE, BenthosBathos.MODID);
 
     public static final DeferredHolder<ParticleType<?>, SimpleParticleType> PALE_AQUA_GLOW =
-            PARTICLE_TYPES.register("pale_aqua_glow", () -> new SimpleParticleType(true));
+            PARTICLE_TYPES.register("pale_aqua_glow", () -> new SimpleParticleType(false));
+
+    // 大規模スパークパーティクル（遠距離・大量発生でも制限を受けないよう overrideLimiter = true）
+    public static final DeferredHolder<ParticleType<?>, SimpleParticleType> ABYSSAL_SPARK =
+            PARTICLE_TYPES.register("abyssal_spark", () -> new SimpleParticleType(true));
 
     public static void register(IEventBus eventBus) {
         PARTICLE_TYPES.register(eventBus);

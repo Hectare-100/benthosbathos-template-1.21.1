@@ -2,12 +2,7 @@ package net.hectare100.benthosbathos;
 
 import com.mojang.blaze3d.shaders.FogShape;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.hectare100.benthosbathos.client.BlackWaterDarknessRenderer;
-import net.hectare100.benthosbathos.client.BlackWaterVisualConfig;
-import net.hectare100.benthosbathos.client.ImplosionBubbleRenderer;
-import net.hectare100.benthosbathos.client.PhantasmalJellyfishRenderer;
-import net.hectare100.benthosbathos.client.SmallFishRenderer;
-import net.hectare100.benthosbathos.client.SwordfishDuelistRenderer;
+import net.hectare100.benthosbathos.client.*;
 import net.hectare100.benthosbathos.client.particle.PaleAquaGlowParticle;
 import net.hectare100.benthosbathos.client.renderer.*;
 import net.hectare100.benthosbathos.item.NullCasterItem;
@@ -72,6 +67,17 @@ public class BenthosBathosClient {
         //無垢なる深淵のスターライト
         event.registerEntityRenderer(ModEntities.STARLIGHT_SHARD.get(), StarlightShardRenderer::new);
         event.registerEntityRenderer(ModEntities.STARLIGHT_SHOCKWAVE.get(), StarlightShockwaveRenderer::new);
+        // 無垢なる深淵：深淵の爆縮崩壊バブル
+        event.registerEntityRenderer(
+                ModEntities.ABYSSAL_IMPLOSION_BUBBLE.get(),
+                AbyssalImplosionBubbleRenderer::new
+        );
+
+        // 無垢なる深淵：解体の光条
+        event.registerEntityRenderer(
+                ModEntities.DISMANTLING_RAY.get(),
+                DismantlingRayRenderer::new
+        );
     }
 
     // =========================================================================
@@ -80,6 +86,7 @@ public class BenthosBathosClient {
     @SubscribeEvent
     public static void registerParticleProviders(RegisterParticleProvidersEvent event) {
         event.registerSpriteSet(ModParticles.PALE_AQUA_GLOW.get(), PaleAquaGlowParticle.Provider::new);
+        event.registerSpriteSet(ModParticles.ABYSSAL_SPARK.get(), net.hectare100.benthosbathos.client.particle.AbyssalSparkParticle.Provider::new);
     }
 
     // =========================================================================

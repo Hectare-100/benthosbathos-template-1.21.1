@@ -7,28 +7,44 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import net.minecraft.world.phys.AABB;
 import java.util.List;
 
 public class ToxicBubbleBarrageAttack implements BossAttackAction {
     private static final int WINDUP_TICKS = 15;
-    // 放射時間を従来の半分（66 tick -> 33 tick）に短縮
-    private static final int BARRAGE_END_TICK = 48;
-    private static final int TOTAL_TICKS = 64;
-    // 片側80度（左右 ±80° = 合計160°の広角スイープ）
-    private static final double SWEEP_HALF_ANGLE_DEG = 80.0D;
+    private static final int BARRAGE_END_TICK = 78;
+    private static final int TOTAL_TICKS = 95;
 
-    private Vec3 lockedCenterDir = new Vec3(0.0D, 0.0D, 1.0D);
-    private boolean sweepRightToLeft = true;
+    // 拡散・飛距離ブレの設定（手前側を狭く、遠方側を広く設定）
+    private static final double YAW_SPREAD_DEG = 96.0D;       // 左右の総拡散角（±48度）
+    private static final double PITCH_NEAR_DEG = -10.0D;      // 手前（下向き）への最大ブレ角
+    private static final double PITCH_FAR_DEG = 32.0D;        // 遠方（上向き）への最大ブレ角
+
+    private static final double BASE_SPEED = 0.42D;
+    private static final double SPEED_NEAR_JITTER = 0.06D;    // 手前側への減速ブレ幅（控えめ）
+    private static final double SPEED_FAR_JITTER = 0.38D;     // 遠方側への加速ブレ幅（大きめ）
+
+    @Override
+    public String getId() {
+        return "toxic_bubble_barrage";
+    }
+
+    @Override
+    public InnocentAbyssAttackConfig.AttackSpec getSpec() {
+        return InnocentAbyssAttackConfig.TOXIC_BUBBLE_BARRAGE;
+    }
+
+    @Override
+    public String getAnimationName() {
+        return "attack_bubble";
+    }
 
     @Override
     public boolean shouldReroll(InnocentAbyssEntity boss) {
-        // 盆地内（半径128ブロック以内）に自分が放った泡が1つでも残留していれば他の技へ譲る
         AABB searchBox = boss.getBoundingBox().inflate(128.0D);
         List<ToxicAbyssBubbleEntity> remainingBubbles = boss.level().getEntitiesOfClass(
                 ToxicAbyssBubbleEntity.class,
@@ -39,30 +55,7 @@ public class ToxicBubbleBarrageAttack implements BossAttackAction {
     }
 
     @Override
-    public String getId() {
-        return "toxic_bubble_barrage";
-    }
-
-    @Override
-    public String getAnimationName() {
-        return "attack_bubble";
-    }
-
-    @Override
-    public boolean canUse(InnocentAbyssEntity boss, LivingEntity target, double distanceSqr) {
-        return distanceSqr <= 136.0D * 136.0D;
-    }
-
-    @Override
-    public int getWeight(InnocentAbyssEntity boss, LivingEntity target, double distanceSqr) {
-        return 45;
-    }
-
-    @Override
     public void start(InnocentAbyssEntity boss, LivingEntity target) {
-        this.sweepRightToLeft = boss.getRandom().nextBoolean();
-        this.lockedCenterDir = computeDirectionToTarget(boss, target);
-
         boss.level().playSound(
                 null, boss.blockPosition(),
                 SoundEvents.BUBBLE_COLUMN_WHIRLPOOL_AMBIENT, SoundSource.HOSTILE,
@@ -72,111 +65,74 @@ public class ToxicBubbleBarrageAttack implements BossAttackAction {
 
     @Override
     public void tick(InnocentAbyssEntity boss, LivingEntity target, int tick) {
+        boss.getLookControl().setLookAt(target, 30.0F, 30.0F);
         boss.setDeltaMovement(boss.getDeltaMovement().scale(0.65D));
 
-        // 1. 予備動作（0〜14 tick）：標的を見据えてスイープ開始位置（±80°）へ構える
-        if (tick < WINDUP_TICKS) {
-            this.lockedCenterDir = computeDirectionToTarget(boss, target);
-            double startYawDeg = this.sweepRightToLeft ? SWEEP_HALF_ANGLE_DEG : -SWEEP_HALF_ANGLE_DEG;
-            Vec3 aimDir = this.lockedCenterDir.yRot((float) Math.toRadians(startYawDeg));
-            aimBossAlongDirection(boss, aimDir);
+        if (!(boss.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
 
-            if (boss.level() instanceof ServerLevel serverLevel && tick % 3 == 0) {
-                Vec3 mouth = computeMouthOrigin(boss, aimDir);
+        if (tick < WINDUP_TICKS) {
+            if (tick % 3 == 0) {
+                Vec3 mouth = computeMouthOrigin(boss);
                 serverLevel.sendParticles(
                         ColorParticleOption.create(ParticleTypes.ENTITY_EFFECT, 0xFF22B834),
                         mouth.x, mouth.y, mouth.z,
-                        14, 0.9D, 0.9D, 0.9D, 0.05D
+                        12, 0.8D, 0.8D, 0.8D, 0.05D
                 );
             }
             return;
         }
 
-        // 2. 吹き付けフェーズ（15〜48 tick）：放射時間半減・放出数半減で広角スイープ噴射
-        if (tick <= BARRAGE_END_TICK) {
-            float progress = Mth.clamp(
-                    (tick - WINDUP_TICKS) / (float) (BARRAGE_END_TICK - WINDUP_TICKS),
-                    0.0F, 1.0F
-            );
-            double startDeg = this.sweepRightToLeft ? SWEEP_HALF_ANGLE_DEG : -SWEEP_HALF_ANGLE_DEG;
-            double endDeg = -startDeg;
-            double currentSweepDeg = Mth.lerp(progress, startDeg, endDeg);
-
-            Vec3 sweepDir = this.lockedCenterDir.yRot((float) Math.toRadians(currentSweepDeg)).normalize();
-            aimBossAlongDirection(boss, sweepDir);
-
-            if (boss.level() instanceof ServerLevel serverLevel) {
-                // 1tickあたりの泡の数も従来の半分（通常平均1.5発/tick、第2形態2発/tick）
-                int burstCount = boss.isGamingMode() ? 2 : ((tick % 2 == 0) ? 2 : 1);
-                spawnBreathBurst(serverLevel, boss, sweepDir, burstCount);
-
-                if ((tick - WINDUP_TICKS) % 3 == 0) {
-                    serverLevel.playSound(
-                            null, boss.blockPosition(),
-                            SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, SoundSource.HOSTILE,
-                            1.7F, 0.45F + boss.getRandom().nextFloat() * 0.25F
-                    );
-                }
-            }
+        int interval = boss.isGamingMode() ? 2 : 3;
+        if (tick <= BARRAGE_END_TICK && (tick - WINDUP_TICKS) % interval == 0) {
+            spawnScatteredBubble(serverLevel, boss, target);
         }
     }
 
-    private Vec3 computeDirectionToTarget(InnocentAbyssEntity boss, LivingEntity target) {
-        Vec3 from = new Vec3(boss.getX(), boss.getEyeY() + 0.35D, boss.getZ());
-        Vec3 to = target.position().add(0.0D, target.getBbHeight() * 0.45D, 0.0D);
-        Vec3 diff = to.subtract(from);
-        return diff.lengthSqr() > 1.0E-4D ? diff.normalize() : boss.getLookAngle().normalize();
-    }
-
-    private void aimBossAlongDirection(InnocentAbyssEntity boss, Vec3 dir) {
-        Vec3 lookTarget = new Vec3(boss.getX(), boss.getEyeY(), boss.getZ()).add(dir.scale(10.0D));
-        boss.getLookControl().setLookAt(lookTarget.x, lookTarget.y, lookTarget.z, 45.0F, 45.0F);
-    }
-
-    private Vec3 computeMouthOrigin(InnocentAbyssEntity boss, Vec3 forwardDir) {
+    private Vec3 computeMouthOrigin(InnocentAbyssEntity boss) {
+        Vec3 look = boss.getLookAngle().normalize();
         return new Vec3(boss.getX(), boss.getEyeY() + 0.35D, boss.getZ())
-                .add(forwardDir.scale(2.6D));
+                .add(look.scale(2.6D));
     }
 
-    private void spawnBreathBurst(ServerLevel level, InnocentAbyssEntity boss, Vec3 sweepDir, int count) {
+    private void spawnScatteredBubble(ServerLevel level, InnocentAbyssEntity boss, LivingEntity target) {
         RandomSource rand = boss.getRandom();
-        Vec3 baseMouthPos = computeMouthOrigin(boss, sweepDir);
 
-        Vec3 right = sweepDir.cross(new Vec3(0.0D, 1.0D, 0.0D));
-        if (right.lengthSqr() < 1.0E-4D) {
-            right = new Vec3(1.0D, 0.0D, 0.0D);
-        } else {
-            right = right.normalize();
-        }
-        Vec3 up = right.cross(sweepDir).normalize();
+        Vec3 mouthPos = computeMouthOrigin(boss);
+        Vec3 targetPos = target.position().add(0.0D, target.getBbHeight() * 0.45D, 0.0D);
 
-        for (int i = 0; i < count; i++) {
-            double originOffsetX = (rand.nextDouble() - 0.5D) * 3.6D;
-            double originOffsetY = (rand.nextDouble() - 0.5D) * 2.8D;
-            Vec3 spawnPos = baseMouthPos
-                    .add(right.scale(originOffsetX))
-                    .add(up.scale(originOffsetY));
+        Vec3 baseDir = targetPos.subtract(mouthPos);
+        baseDir = baseDir.lengthSqr() > 1.0E-4D ? baseDir.normalize() : boss.getLookAngle().normalize();
 
-            double yawSpreadRad = Math.toRadians((rand.nextDouble() - 0.5D) * 68.0D);
-            double pitchSpreadRad = Math.toRadians((rand.nextDouble() - 0.5D) * 72.0D);
+        // 左右の広範囲拡散（±48度）
+        double yawSpreadRad = Math.toRadians((rand.nextDouble() - 0.5D) * YAW_SPREAD_DEG);
 
-            Vec3 scatteredDir = sweepDir
-                    .yRot((float) yawSpreadRad)
-                    .add(up.scale(Math.tan(pitchSpreadRad)))
-                    .normalize();
+        // 上下角度：手前（-10度）より遠方（+32度）のブレを大きく取る
+        double pitchDeg = PITCH_NEAR_DEG + rand.nextDouble() * (PITCH_FAR_DEG - PITCH_NEAR_DEG);
+        double pitchSpreadRad = Math.toRadians(pitchDeg);
 
-            float scale = 5.5F + rand.nextFloat() * 4.8F;
-            // 1/2（50%）の確率で泡のサイズがさらに1.65倍に巨大化する
-            if (rand.nextBoolean()) {
-                scale *= 1.65F;
-            }
+        Vec3 scatteredDir = baseDir
+                .yRot((float) yawSpreadRad)
+                .add(0.0D, Math.sin(pitchSpreadRad), 0.0D)
+                .normalize();
 
-            double speed = 0.28D + rand.nextDouble() * 0.42D;
+        // 初速：減速ブレ（最大-0.06）より加速ブレ（最大+0.38）を大きくして奥側へ飛ばす
+        double speed = BASE_SPEED
+                - (rand.nextDouble() * SPEED_NEAR_JITTER)
+                + (rand.nextDouble() * SPEED_FAR_JITTER);
 
-            ToxicAbyssBubbleEntity bubble = new ToxicAbyssBubbleEntity(level, boss, scatteredDir, speed, scale);
-            bubble.setPos(spawnPos.x, spawnPos.y - bubble.getBbHeight() * 0.5D, spawnPos.z);
-            level.addFreshEntity(bubble);
-        }
+        float randomScale = 5.75F + rand.nextFloat() * 5.0F;
+
+        ToxicAbyssBubbleEntity bubble = new ToxicAbyssBubbleEntity(level, boss, scatteredDir, speed, randomScale);
+        bubble.setPos(mouthPos.x, mouthPos.y - bubble.getBbHeight() * 0.5D, mouthPos.z);
+        level.addFreshEntity(bubble);
+
+        level.playSound(
+                null, boss.blockPosition(),
+                SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, SoundSource.HOSTILE,
+                1.6F, 0.45F + rand.nextFloat() * 0.25F
+        );
     }
 
     @Override
