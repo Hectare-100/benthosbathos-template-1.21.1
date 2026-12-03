@@ -28,6 +28,18 @@ public class ModAttributes {
             () -> new MagicRangedAttribute("attribute.benthosbathos.benthos_magic_resist", 1.0D, -100, 100).setSyncable(true)
     );
 
+    // アビスフォース魔法威力（基本値を強めの 1.25 = 125% に設定）
+    public static final DeferredHolder<Attribute, Attribute> ABYSS_FORCE_SPELL_POWER = ATTRIBUTES.register(
+            "abyss_force_spell_power",
+            () -> new MagicRangedAttribute("attribute.benthosbathos.abyss_force_spell_power", 1.25D, -100, 100).setSyncable(true)
+    );
+
+    // アビスフォース魔法耐性（基本値を強めの 1.15 = 115% に設定）
+    public static final DeferredHolder<Attribute, Attribute> ABYSS_FORCE_MAGIC_RESIST = ATTRIBUTES.register(
+            "abyss_force_magic_resist",
+            () -> new MagicRangedAttribute("attribute.benthosbathos.abyss_force_magic_resist", 1.15D, -100, 100).setSyncable(true)
+    );
+
     public static void register(IEventBus eventBus) {
         ATTRIBUTES.register(eventBus);
     }

@@ -1,0 +1,15 @@
+{
+  "structures": [
+    {
+      "structure": "benthosbathos:black_sea_ocean_ruin",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 48291043,
+    "spacing": 7,
+    "separation": 4,
+    "spread_type": "triangular"
+  }
+}

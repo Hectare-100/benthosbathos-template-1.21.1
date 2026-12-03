@@ -10,4 +10,9 @@ public class ModDamageTypes {
             Registries.DAMAGE_TYPE,
             ResourceLocation.fromNamespaceAndPath("benthosbathos", "benthos_magic")
     );
+
+    public static final ResourceKey<DamageType> ABYSS_FORCE_MAGIC = ResourceKey.create(
+            Registries.DAMAGE_TYPE,
+            ResourceLocation.fromNamespaceAndPath("benthosbathos", "abyss_force_magic")
+    );
 }

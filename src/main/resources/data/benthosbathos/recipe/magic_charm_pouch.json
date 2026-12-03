@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " B ",
+    "ADA",
+    " C "
+  ],
+  "key": {
+    "A": { "item": "irons_spellbooks:hogskin" },
+    "B": { "item": "minecraft:string" },
+    "C": { "item": "benthosbathos:abyssalite_shard" },
+    "D": { "item": "irons_spellbooks:arcane_essence" }
+  },
+  "result": {
+    "id": "benthosbathos:magic_charm_pouch",
+    "count": 1
+  }
+}

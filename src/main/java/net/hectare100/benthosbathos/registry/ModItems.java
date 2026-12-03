@@ -4,18 +4,25 @@ import io.redspace.ironsspellbooks.item.UpgradeOrbItem;
 import io.redspace.ironsspellbooks.item.armor.UpgradeOrbType;
 import io.redspace.ironsspellbooks.registries.ComponentRegistry;
 import net.hectare100.benthosbathos.BenthosBathos;
+import net.hectare100.benthosbathos.item.MeteorRainItem;
 import net.hectare100.benthosbathos.item.NullCasterItem;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.TooltipFlag;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
 
+import java.util.List;
 import java.util.function.Supplier;
 
 public class    ModItems {
@@ -83,6 +90,53 @@ public class    ModItems {
                     new Item.Properties()
             )
     );
+
+    public static final DeferredHolder<Item, Item> METEOR_RAIN = ITEMS.register(
+            "meteor_rain",
+            MeteorRainItem::new
+    );
+
+    public static final DeferredItem<Item> ABYSSALITE_SHARD = ITEMS.register("abyssalite_shard",
+            () -> new Item(new Item.Properties()));
+
+    public static final DeferredItem<Item> ABYSSAL_EMBER = ITEMS.register("abyssal_ember",
+            () -> new Item(new Item.Properties()) {
+                @Override
+                public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltipComponents, TooltipFlag tooltipFlag) {
+                    tooltipComponents.add(Component.translatable("item.benthosbathos.abyssal_ember.desc")
+                            .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
+                    super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);
+                }
+            });
+
+    public static final DeferredItem<Item> SEETHING_WRATH = ITEMS.register("seething_wrath",
+            () -> new Item(new Item.Properties()) {
+                @Override
+                public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltipComponents, TooltipFlag tooltipFlag) {
+                    tooltipComponents.add(Component.translatable("item.benthosbathos.seething_wrath.desc")
+                            .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
+                    super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);
+                }
+            });
+
+    public static final DeferredItem<Item> MAGIC_CHARM_POUCH = ITEMS.register("magic_charm_pouch",
+            () -> new net.hectare100.benthosbathos.item.MagicCharmPouchItem(new Item.Properties()));
+
+    public static final DeferredItem<Item> ABYSSALITE_INGOT = ITEMS.register("abyssalite_ingot",
+            () -> new Item(new Item.Properties()
+                    .component(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true)
+            ));
+
+    // 呪い鋼
+    public static final DeferredItem<Item> CURSED_STEEL = ITEMS.register("cursed_steel",
+            () -> new Item(new Item.Properties().rarity(Rarity.UNCOMMON)));
+
+    // 人工遺物：愚劣の杭（コンシーター）
+    public static final DeferredItem<Item> CONCEITER = ITEMS.register("conceiter",
+            net.hectare100.benthosbathos.item.ConceiterItem::new);
+
+
+
 
 
     // =========================================================================

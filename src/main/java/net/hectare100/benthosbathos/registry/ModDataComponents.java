@@ -6,11 +6,15 @@ import io.netty.buffer.ByteBuf;
 import net.hectare100.benthosbathos.BenthosBathos;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
+
+import java.util.List;
 
 public class ModDataComponents {
     public static final DeferredRegister.DataComponents DATA_COMPONENTS =
@@ -98,6 +102,31 @@ public class ModDataComponents {
             DATA_COMPONENTS.registerComponentType("null_caster_data", builder -> builder
                     .persistent(NullCasterData.CODEC)
                     .networkSynchronized(NullCasterData.STREAM_CODEC)
+            );
+
+    // =========================================================================
+    // 魔法のお守り袋（Magic Charm Pouch）の内部データ
+    // sealed: false = 開封状態（ルーン出し入れ可能）, true = 封印状態（装備可能・効果発揮）
+    // =========================================================================
+    public record CharmPouchData(boolean sealed, List<ItemStack> runes) {
+        public static final CharmPouchData EMPTY = new CharmPouchData(false, List.of());
+
+        public static final Codec<CharmPouchData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.BOOL.optionalFieldOf("sealed", false).forGetter(CharmPouchData::sealed),
+                ItemStack.CODEC.listOf().optionalFieldOf("runes", List.of()).forGetter(CharmPouchData::runes)
+        ).apply(instance, CharmPouchData::new));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, CharmPouchData> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.BOOL, CharmPouchData::sealed,
+                ItemStack.STREAM_CODEC.apply(ByteBufCodecs.list()), CharmPouchData::runes,
+                CharmPouchData::new
+        );
+    }
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CharmPouchData>> CHARM_POUCH_DATA =
+            DATA_COMPONENTS.registerComponentType("charm_pouch_data", builder -> builder
+                    .persistent(CharmPouchData.CODEC)
+                    .networkSynchronized(CharmPouchData.STREAM_CODEC)
             );
 
     public static void register(IEventBus eventBus) {

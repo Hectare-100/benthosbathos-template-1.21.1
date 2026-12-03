@@ -27,6 +27,11 @@ public class ModSpells {
             SPELLS.register("abyssal_blessing", AbyssalBlessingSpell::new);
     public static final DeferredHolder<AbstractSpell, AbstractSpell> TRUE_TURTLE_MASTER =
             SPELLS.register("true_turtle_master", TrueTurtleMasterSpell::new);
+    public static final DeferredHolder<AbstractSpell, AbstractSpell> ENDLESS_DETONATION = SPELLS.register(
+            "endless_detonation", EndlessDetonationSpell::new
+    );
+    public static final DeferredHolder<AbstractSpell, AbstractSpell> WITHERING_LIGHTNING =
+            SPELLS.register("withering_lightning", net.hectare100.benthosbathos.spell.WitheringLightningSpell::new);
 
 
     public static void register(IEventBus eventBus) {

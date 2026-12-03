@@ -66,6 +66,46 @@
   "attack.benthosbathos.innocent_abyss.starlight": "スターライト",
   "attack.benthosbathos.innocent_abyss.abyssal_implosion_collapse": "深淵の爆縮崩壊",
   "attack.benthosbathos.innocent_abyss.dismantling_ray": "解体の光条",
-  "entity.benthosbathos.dismantling_ray": "解体の光条"
+  "entity.benthosbathos.dismantling_ray": "解体の光条",
 
+  "school.benthosbathos.abyss_force": "アビスフォース",
+  "attribute.benthosbathos.abyss_force_spell_power": "アビスフォース魔法威力",
+  "attribute.benthosbathos.abyss_force_magic_resist": "アビスフォース魔法耐性",
+  "death.attack.abyss_force_magic": "%1$sはアビスフォースの力によって消滅した",
+  "death.attack.abyss_force_magic.player": "%1$sは%2$sの放つアビスフォースによって消滅した",
+
+  "effect.benthosbathos.endless_detonation": "無尽の起爆",
+  "effect.benthosbathos.endless_detonation.description": "メテオレインの内部火薬が臨界状態に達し、打撃と地面への叩きつけで連鎖爆発を引き起こす",
+  "spell.benthosbathos.endless_detonation": "無尽の起爆",
+  "spell.benthosbathos.endless_detonation.guide": "3秒の装填を経て、2分間メテオレインに『無尽の起爆』状態を付与する。",
+
+  "item.benthosbathos.meteor_rain": "メテオレイン",
+  "entity.benthosbathos.blaze_leap_explosion": "無尽の爆炎",
+
+  "item.benthosbathos.abyssalite_shard": "アビスライトの欠片",
+  "item.benthosbathos.abyssal_ember": "深淵の残り火",
+
+  "item.benthosbathos.abyssal_ember": "深淵の残り火",
+  "item.benthosbathos.abyssal_ember.desc": "褪せた欠片の芯に、遠い異界から漏れ落ちた微かな熱が残されている。",
+
+  "item.benthosbathos.seething_wrath": "煮えたぎる憤怒",
+  "item.benthosbathos.seething_wrath.desc": "深い海の底でもなお激しく沸き立ち続ける、行き場を失った激しい憤念。",
+
+  "item.benthosbathos.magic_charm_pouch": "魔法のお守り袋",
+  "message.benthosbathos.pouch_sealed": "お守り袋を封印した（装備可能）",
+  "message.benthosbathos.pouch_unsealed": "お守り袋を開封した（ルーン収納可能）",
+  "tooltip.benthosbathos.pouch.state_sealed": "【封印状態】装備でルーンの加護を発揮",
+  "tooltip.benthosbathos.pouch.state_unsealed": "【開封状態】ルーンを右クリックで出し入れ可能",
+  "tooltip.benthosbathos.pouch.hint": "虚空を右クリックで開封・封印を切り替え",
+  "tooltip.benthosbathos.pouch.capacity": "封入ルーン: %s / %s",
+
+  "item.benthosbathos.abyssalite_ingot": "アビスライトインゴット",
+
+  "item.benthosbathos.cursed_steel": "呪い鋼",
+  "item.benthosbathos.conceiter": "人工遺物：愚劣の杭(コンシーター)",
+  "item.benthosbathos.conceiter.desc": "「自らの傷も記憶も、すべて他者へ打ち込めばよい——それが己の魂を削る行為とも知らずに。」",
+  "item.benthosbathos.conceiter.ability": "使い手が傷つき死の淵へ近づくほど鋭さを増し、身に宿る祝福と古傷の呪いを穿った相手へと押し付ける",
+  "item.benthosbathos.conceiter.boss_effect": "異界の理をむしばみ、傷が癒える営みを一時的に食い止める——ただし打ち込んだ苦痛は、使い手自身にも微かに跳ね返る",
+  "spell.benthosbathos.withering_lightning": "凋落の稲妻",
+  "spell.benthosbathos.withering_lightning.guide": "本来は深淵の遺物にのみ宿る禁呪を、人工の黒杭へ無理やり封じ込めたもの。漆黒の雷を突き出して対象の力を損なわせ、異界の再生すら一時的に蝕む。持ち主はこれをただの便利な呪具と思い込んでいるが、真に打ち込まれているのは使い手自身の内面である。"
 }

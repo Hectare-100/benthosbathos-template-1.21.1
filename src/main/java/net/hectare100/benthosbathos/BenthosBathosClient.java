@@ -6,16 +6,15 @@ import net.hectare100.benthosbathos.client.*;
 import net.hectare100.benthosbathos.client.particle.PaleAquaGlowParticle;
 import net.hectare100.benthosbathos.client.renderer.*;
 import net.hectare100.benthosbathos.item.NullCasterItem;
+import net.hectare100.benthosbathos.registry.*;
 import net.hectare100.benthosbathos.registry.ModDataComponents.NullCasterData;
-import net.hectare100.benthosbathos.registry.ModEffects;
-import net.hectare100.benthosbathos.registry.ModEntities;
-import net.hectare100.benthosbathos.registry.ModFluidTypes;
-import net.hectare100.benthosbathos.registry.ModParticles;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.client.renderer.FogRenderer;
+import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -28,10 +27,12 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
+import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import org.joml.Vector3f;
@@ -60,11 +61,11 @@ public class BenthosBathosClient {
         event.registerEntityRenderer(ModEntities.NULL_SHOCKWAVE.get(), NullShockwaveRenderer::new);
         // 無垢なる深淵
         event.registerEntityRenderer(ModEntities.INNOCENT_ABYSS.get(), InnocentAbyssRenderer::new);
-        //無垢なる深淵の有毒な毒泡
+        // 無垢なる深淵の有毒な毒泡
         event.registerEntityRenderer(ModEntities.TOXIC_ABYSS_BUBBLE.get(), ToxicAbyssBubbleRenderer::new);
-        //無垢なる深淵のスターライト
+        // 無垢なる深淵のスターライト
         event.registerEntityRenderer(ModEntities.STARLIGHT_PROJECTILE.get(), StarlightProjectileRenderer::new);
-        //無垢なる深淵のスターライト
+        // 無垢なる深淵のスターライト破片・衝撃波
         event.registerEntityRenderer(ModEntities.STARLIGHT_SHARD.get(), StarlightShardRenderer::new);
         event.registerEntityRenderer(ModEntities.STARLIGHT_SHOCKWAVE.get(), StarlightShockwaveRenderer::new);
         // 無垢なる深淵：深淵の爆縮崩壊バブル
@@ -72,12 +73,22 @@ public class BenthosBathosClient {
                 ModEntities.ABYSSAL_IMPLOSION_BUBBLE.get(),
                 AbyssalImplosionBubbleRenderer::new
         );
+        // スペル「凋落の稲妻」の漆黒雷エフェクト
+        event.registerEntityRenderer(
+                ModEntities.SPELL_WITHERING_LIGHTNING.get(),
+                WitheringLightningRenderer::new
+        );
 
         // 無垢なる深淵：解体の光条
         event.registerEntityRenderer(
                 ModEntities.DISMANTLING_RAY.get(),
                 DismantlingRayRenderer::new
         );
+
+        event.registerEntityRenderer(ModEntities.CONCEITER_PROJECTILE.get(),
+                ConceiterProjectileRenderer::new);
+
+        event.registerEntityRenderer(ModEntities.BLAZE_LEAP_EXPLOSION.get(), BlazeLeapExplosionRenderer::new);
     }
 
     // =========================================================================
@@ -90,7 +101,7 @@ public class BenthosBathosClient {
     }
 
     // =========================================================================
-    // 3. 黒い水（Black Water）のクライアント描画・フォグ拡張登録
+    // 3. 黒い水 ＆ カスタムアイテムレンダラー拡張登録
     // =========================================================================
     @SubscribeEvent
     public static void onRegisterClientExtensions(RegisterClientExtensionsEvent event) {
@@ -148,6 +159,19 @@ public class BenthosBathosClient {
                 RenderSystem.setShaderFogShape(FogShape.SPHERE);
             }
         }, ModFluidTypes.BLACK_WATER_FLUID_TYPE.get());
+
+        // アビスライトインゴット用カスタムレンダラーの復元
+        event.registerItem(new IClientItemExtensions() {
+            private AbyssaliteIngotRenderer renderer;
+
+            @Override
+            public BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                if (this.renderer == null) {
+                    this.renderer = new AbyssaliteIngotRenderer();
+                }
+                return this.renderer;
+            }
+        }, ModItems.ABYSSALITE_INGOT.get());
     }
 
     // =========================================================================
@@ -240,5 +264,38 @@ public class BenthosBathosClient {
             }
         }
         return false;
+    }
+
+    // =========================================================================
+    // 6. アイテムプロパティ ＆ 追加モデルの登録
+    // =========================================================================
+    @EventBusSubscriber(modid = BenthosBathos.MODID, value = Dist.CLIENT)
+    public static class ModBusClientEvents {
+        @SubscribeEvent
+        public static void onClientSetup(FMLClientSetupEvent event) {
+            event.enqueueWork(() -> {
+                ItemProperties.register(
+                        ModItems.MAGIC_CHARM_POUCH.get(),
+                        ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "sealed"),
+                        (stack, level, entity, seed) -> {
+                            var data = stack.get(ModDataComponents.CHARM_POUCH_DATA.get());
+                            return (data != null && data.sealed()) ? 1.0F : 0.0F;
+                        }
+                );
+
+                // 愚劣の杭：投擲チャージ中（throwing）モデルの切り替え登録
+                ItemProperties.register(
+                        ModItems.CONCEITER.get(),
+                        ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "throwing"),
+                        (stack, level, entity, seed) ->
+                                (entity != null && entity.isUsingItem() && entity.getUseItem() == stack) ? 1.0F : 0.0F
+                );
+            });
+        }
+
+        @SubscribeEvent
+        public static void onRegisterAdditionalModels(net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional event) {
+            event.register(AbyssaliteIngotRenderer.BASE_MODEL_LOC);
+        }
     }
 }

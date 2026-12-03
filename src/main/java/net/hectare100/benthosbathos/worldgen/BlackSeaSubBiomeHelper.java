@@ -32,7 +32,7 @@ public final class BlackSeaSubBiomeHelper {
         SMALL_BUBBLE,  // 1. スモールバブル（半径4〜9の小型連結泡 ＋ 密度半減・高侵食バイオプラント）
         BIG_BUBBLE,    // 2. ビッグバブル（半径32級の巨大泡5個連結 ＋ 壁面の黒曜石亀裂）
         PILLAR_CAVERN, // 3. 柱状地帯（無数の鍾乳石柱 ＋ 天井付近に少数のバイオプラント）
-        TETRAPODS      // 4. テトラポッズ（16〜32立方マス級の大型正四面体が壁沿いに群生・プラントなし）
+        TETRAPODS      // 4. テトラポッズ（1辺8〜16マスの大型正四面体が壁沿いに群生・なめらかな深層岩ベース）
     }
 
     /**
@@ -52,7 +52,6 @@ public final class BlackSeaSubBiomeHelper {
             return SurfaceType.STANDARD;
         }
 
-        // セル内でのスポット中心位置（端から44マス以上内側に制限し、隣セルの特殊エリアと絶対に接触させない）
         double cx = (gx + 0.32 + 0.36 * unitFloat(h, 0)) * macroCell;
         double cz = (gz + 0.32 + 0.36 * unitFloat(h, 8)) * macroCell;
 
@@ -66,10 +65,9 @@ public final class BlackSeaSubBiomeHelper {
             maxRadius = 40.0;
         } else {
             candidate = SurfaceType.MOLTEN_RIFT;
-            maxRadius = 26.0; // 融解層は狭いスポット規模
+            maxRadius = 26.0;
         }
 
-        // 境界に少し有機的なゆらぎを持たせつつ、安全半径内に収める
         double angle = Math.atan2(wz - cz, wx - cx);
         double wobble = 0.85 + 0.15 * Math.sin(angle * 3.0 + unitFloat(h, 16) * 6.28);
         double effectiveR = maxRadius * wobble;
@@ -79,7 +77,6 @@ public final class BlackSeaSubBiomeHelper {
             return SurfaceType.STANDARD;
         }
 
-        // 尖塔高野はシンクホールすり鉢半径＋安全マージン内では生成しない
         if (candidate == SurfaceType.SPIRE_HIGHLANDS && distFromSinkhole <= 140.0) {
             return SurfaceType.STANDARD;
         }
@@ -99,7 +96,6 @@ public final class BlackSeaSubBiomeHelper {
         long h = hash3(gx, 29, gz, seed ^ 0x41425953L);
         int roll = (int) Math.floorMod(h, 100);
 
-        // 約36%のセルは全域デフォルト空洞（STANDARD）
         if (roll < 36) {
             return AbyssType.STANDARD;
         }
@@ -113,7 +109,6 @@ public final class BlackSeaSubBiomeHelper {
             candidate = AbyssType.SMALL_BUBBLE;
             maxRadius = 56.0;
         } else if (roll < 68) {
-            // ビッグバブルは半径32級の5連泡が収まる広めの専用領域を確保し、他エリアを一切寄せ付けない
             candidate = AbyssType.BIG_BUBBLE;
             maxRadius = 64.0;
         } else if (roll < 84) {
@@ -171,7 +166,7 @@ public final class BlackSeaSubBiomeHelper {
     // =========================================================================
 
     /**
-     * 1. スモールバブル：以前より一回り小さい半径 4.0〜9.0 の小気泡が密に連なる空洞判定
+     * 1. スモールバブル：半径 4.0〜9.0 の小気泡が密に連なる空洞判定
      */
     public static boolean isInsideSmallBubble(int wx, int wy, int wz, long seed) {
         int cellSize = 13;
@@ -191,7 +186,7 @@ public final class BlackSeaSubBiomeHelper {
                     double bx = (gx + 0.2 + 0.6 * unitFloat(h, 0)) * cellSize;
                     double by = (gy + 0.2 + 0.6 * unitFloat(h, 8)) * cellSize;
                     double bz = (gz + 0.2 + 0.6 * unitFloat(h, 16)) * cellSize;
-                    double radius = 4.0 + 5.0 * unitFloat(h, 24); // 半径 4.0〜9.0
+                    double radius = 4.0 + 5.0 * unitFloat(h, 24);
 
                     double distSq = (wx - bx) * (wx - bx) + (wy - by) * (wy - by) + (wz - bz) * (wz - bz);
                     if (distSq <= radius * radius) {
@@ -221,7 +216,7 @@ public final class BlackSeaSubBiomeHelper {
             double ox = (unitFloat(bh, 0) - 0.5) * 38.0;
             double oy = (unitFloat(bh, 8) - 0.5) * 24.0;
             double oz = (unitFloat(bh, 16) - 0.5) * 38.0;
-            double radius = 28.0 + 6.0 * unitFloat(bh, 24); // 半径 28〜34（約32マス級）
+            double radius = 28.0 + 6.0 * unitFloat(bh, 24);
 
             double ddx = wx - (anchorX + ox);
             double ddy = wy - (anchorY + oy);
@@ -276,10 +271,10 @@ public final class BlackSeaSubBiomeHelper {
     }
 
     /**
-     * 4. テトラポッズ：16〜32立方マス相当の大型正四面体（壁面沿い専用・空間中央は埋めない）
+     * 4. テトラポッズ：1辺 8〜16 マスの大型正四面体（なめらかな深層岩ベース・ベントス鉱石量は維持）
      */
     public static BlockState getTetrapodBlock(int wx, int wy, int wz, long seed) {
-        int grid = 10; // 大型化した正四面体が壁面に沿って群生する間隔
+        int grid = 18;
         int cx = Math.floorDiv(wx, grid);
         int cy = Math.floorDiv(wy, grid);
         int cz = Math.floorDiv(wz, grid);
@@ -292,15 +287,16 @@ public final class BlackSeaSubBiomeHelper {
                     int gz = cz + dz;
                     long h = hash3(gx, gy, gz, seed ^ 0x54455452L);
 
-                    // 壁面に沿って適度な間隔で群生（75%発生）
-                    if (Math.floorMod(h, 100) >= 75) continue;
+                    // 大型化した分、過密になりすぎないよう配置率を調整（約45%）
+                    if (Math.floorMod(h, 100) >= 45) continue;
 
-                    double centerX = (gx + 0.25 + 0.5 * unitFloat(h, 0)) * grid;
-                    double centerY = (gy + 0.25 + 0.5 * unitFloat(h, 8)) * grid;
-                    double centerZ = (gz + 0.25 + 0.5 * unitFloat(h, 16)) * grid;
+                    double centerX = (gx + 0.2 + 0.6 * unitFloat(h, 0)) * grid;
+                    double centerY = (gy + 0.2 + 0.6 * unitFloat(h, 8)) * grid;
+                    double centerZ = (gz + 0.2 + 0.6 * unitFloat(h, 16)) * grid;
 
-                    // 体積 約16〜32立方マス（一辺 約5.1〜6.5マス → 外接球半径 R = 3.2〜4.1）
-                    double radius = 3.2 + 0.9 * unitFloat(h, 24);
+                    // 1辺 8〜16 マス（外接球半径 R = 4.90〜9.80）
+                    double edgeLength = 8.0 + 8.0 * unitFloat(h, 24);
+                    double radius = edgeLength * 0.6123724;
 
                     double yaw = unitFloat(h, 32) * Math.PI * 2.0;
                     double pitch = (unitFloat(h, 40) - 0.5) * Math.PI;
@@ -310,7 +306,7 @@ public final class BlackSeaSubBiomeHelper {
                     double relZ = wz + 0.5 - centerZ;
 
                     if (isPointInsideRegularTetrahedron(relX, relY, relZ, radius, yaw, pitch)) {
-                        // 低確率（約12%）の正四面体のみ、中心コアにベントス結晶鉱石を生成
+                        // ベントス鉱石の発生率・コアサイズは変更せず維持
                         boolean hasOreCore = (Math.floorMod(h >>> 8, 100) < 12);
                         if (hasOreCore) {
                             double coreRadius = 0.85 + 0.65 * unitFloat(h, 48);
@@ -318,9 +314,10 @@ public final class BlackSeaSubBiomeHelper {
                                 return ModBlocks.BENTHOS_CRYSTAL_ORE.get().defaultBlockState();
                             }
                         }
-                        return (Math.floorMod(h, 3) == 0)
+                        // なめらかな深層岩（POLISHED_DEEPSLATE）をベースにしつつ一部深層岩を混ぜる
+                        return (Math.floorMod(h, 5) == 0)
                                 ? Blocks.DEEPSLATE.defaultBlockState()
-                                : ModBlocks.ABYSSAL_STONE.get().defaultBlockState();
+                                : Blocks.POLISHED_DEEPSLATE.defaultBlockState();
                     }
                 }
             }
@@ -361,7 +358,6 @@ public final class BlackSeaSubBiomeHelper {
             }
         }
 
-        // 周囲半径 3〜4 マスの固体面にアビスシーウィードを高確率（78%）で侵食配置
         boolean isWater = !fillFluid.getFluidState().isEmpty();
         int spread = 3 + random.nextInt(2);
         for (int dx = -spread; dx <= spread; dx++) {

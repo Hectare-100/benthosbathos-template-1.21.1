@@ -28,11 +28,15 @@ public class ModNetworking {
                 SyncLandAirPayload.STREAM_CODEC,
                 SyncLandAirPayload::handleOnClient
         );
-
         registrar.playToClient(
                 TriggerTinnitusPayload.TYPE,
                 TriggerTinnitusPayload.STREAM_CODEC,
                 TriggerTinnitusPayload::handleOnClient
+        );
+        registrar.playToServer(
+                MeteorRainSwingPacket.TYPE,
+                MeteorRainSwingPacket.STREAM_CODEC,
+                MeteorRainSwingPacket::handle
         );
     }
 }

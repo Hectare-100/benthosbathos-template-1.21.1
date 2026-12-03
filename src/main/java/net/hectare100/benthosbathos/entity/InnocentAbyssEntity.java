@@ -81,6 +81,12 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
     private static final EntityDataAccessor<String> ATTACK_ANIM =
             SynchedEntityData.defineId(InnocentAbyssEntity.class, EntityDataSerializers.STRING);
 
+    // 再生（ヒールモード）・反射（アンチモード）の個別無力化残り時間（tick）
+    private static final EntityDataAccessor<Integer> HEAL_NULLIFY_TICKS =
+            SynchedEntityData.defineId(InnocentAbyssEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> ANTI_NULLIFY_TICKS =
+            SynchedEntityData.defineId(InnocentAbyssEntity.class, EntityDataSerializers.INT);
+
     // ワールド共通サブスライダー同期データ
     private static final EntityDataAccessor<Float> SUB_SLIDER_POS =
             SynchedEntityData.defineId(InnocentAbyssEntity.class, EntityDataSerializers.FLOAT);
@@ -170,6 +176,8 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         builder.define(IS_GAMING_MODE, false);
         builder.define(BOSS_BAR_ID, Optional.empty());
         builder.define(ATTACK_ANIM, "");
+        builder.define(HEAL_NULLIFY_TICKS, 0);
+        builder.define(ANTI_NULLIFY_TICKS, 0);
         builder.define(SUB_SLIDER_POS, 0.5F);
         builder.define(SUB_SLIDER_DIR, 1);
         builder.define(SUB_SLIDER_MODE, SUB_MODE_NORMAL);
@@ -233,6 +241,32 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         return this.entityData.get(ATTACK_ANIM);
     }
 
+    // =========================================================================
+    // 再生・反射効果の無力化制御（愚劣の杭投擲＝再生のみ阻害 / 凋落の稲妻＝両方無力化）
+    // =========================================================================
+    public void nullifyHealOnly(int ticks) {
+        int current = this.entityData.get(HEAL_NULLIFY_TICKS);
+        if (ticks > current) {
+            this.entityData.set(HEAL_NULLIFY_TICKS, ticks);
+        }
+    }
+
+    public void nullifyHealAndAnti(int ticks) {
+        nullifyHealOnly(ticks);
+        int currentAnti = this.entityData.get(ANTI_NULLIFY_TICKS);
+        if (ticks > currentAnti) {
+            this.entityData.set(ANTI_NULLIFY_TICKS, ticks);
+        }
+    }
+
+    public boolean isHealNullified() {
+        return this.entityData.get(HEAL_NULLIFY_TICKS) > 0;
+    }
+
+    public boolean isAntiNullified() {
+        return this.entityData.get(ANTI_NULLIFY_TICKS) > 0;
+    }
+
     public float getSubSliderPos() {
         return this.entityData.get(SUB_SLIDER_POS);
     }
@@ -268,7 +302,14 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
     }
 
     public int getActiveMainMode() {
-        return resolveActiveMainMode(getHpRatio(), this.level().getGameTime());
+        int baseMode = resolveActiveMainMode(getHpRatio(), this.level().getGameTime());
+        if (baseMode == MAIN_MODE_HEAL && this.isHealNullified()) {
+            return MAIN_MODE_NORMAL;
+        }
+        if (baseMode == MAIN_MODE_ANTI && this.isAntiNullified()) {
+            return MAIN_MODE_NORMAL;
+        }
+        return baseMode;
     }
 
     public static float computeDynamicStep(float baseStepPerTick, float pos, float hpRatio) {
@@ -296,6 +337,8 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
     public void addAdditionalSaveData(CompoundTag compound) {
         super.addAdditionalSaveData(compound);
         compound.putBoolean("GamingMode", this.isGamingMode());
+        compound.putInt("HealNullifyTicks", this.entityData.get(HEAL_NULLIFY_TICKS));
+        compound.putInt("AntiNullifyTicks", this.entityData.get(ANTI_NULLIFY_TICKS));
         if (this.homePosition != null) {
             compound.putDouble("HomeX", this.homePosition.x);
             compound.putDouble("HomeY", this.homePosition.y);
@@ -309,6 +352,12 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         super.readAdditionalSaveData(compound);
         if (compound.contains("GamingMode")) {
             this.setGamingMode(compound.getBoolean("GamingMode"));
+        }
+        if (compound.contains("HealNullifyTicks")) {
+            this.entityData.set(HEAL_NULLIFY_TICKS, compound.getInt("HealNullifyTicks"));
+        }
+        if (compound.contains("AntiNullifyTicks")) {
+            this.entityData.set(ANTI_NULLIFY_TICKS, compound.getInt("AntiNullifyTicks"));
         }
         if (compound.contains("HomeX") && compound.contains("HomeY") && compound.contains("HomeZ")) {
             this.homePosition = new Vec3(
@@ -374,6 +423,16 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
     protected void customServerAiStep() {
         super.customServerAiStep();
         this.bossEvent.setProgress(this.getHealth() / this.getMaxHealth());
+
+        // 無力化タイマーのカウントダウン
+        int currentHealNullify = this.entityData.get(HEAL_NULLIFY_TICKS);
+        if (currentHealNullify > 0) {
+            this.entityData.set(HEAL_NULLIFY_TICKS, currentHealNullify - 1);
+        }
+        int currentAntiNullify = this.entityData.get(ANTI_NULLIFY_TICKS);
+        if (currentAntiNullify > 0) {
+            this.entityData.set(ANTI_NULLIFY_TICKS, currentAntiNullify - 1);
+        }
 
         SharedSliderState state = getSharedSlider(this.level());
         long gameTime = this.level().getGameTime();
@@ -551,6 +610,7 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
             return;
         }
 
+        // getActiveMainMode() は無力化中の対象モードを自動的に MAIN_MODE_NORMAL へ変換する
         int activeMode = getActiveMainMode();
         if (activeMode == MAIN_MODE_NORMAL) {
             return;

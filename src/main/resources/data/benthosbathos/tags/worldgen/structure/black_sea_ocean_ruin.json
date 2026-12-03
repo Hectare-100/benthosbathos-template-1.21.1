@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:ocean_ruin",
+  "biomes": "#benthosbathos:has_structure/black_sea_ocean_ruin",
+  "step": "surface_structures",
+  "spawn_overrides": {},
+  "biome_temp": "cold",
+  "large_probability": 0.45,
+  "cluster_probability": 0.95
+}

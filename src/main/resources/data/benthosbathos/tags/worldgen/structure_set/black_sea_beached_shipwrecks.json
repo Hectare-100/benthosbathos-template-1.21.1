@@ -1,0 +1,15 @@
+{
+  "structures": [
+    {
+      "structure": "benthosbathos:black_sea_beached_shipwreck",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 91736421,
+    "spacing": 11,
+    "separation": 5,
+    "spread_type": "triangular"
+  }
+}

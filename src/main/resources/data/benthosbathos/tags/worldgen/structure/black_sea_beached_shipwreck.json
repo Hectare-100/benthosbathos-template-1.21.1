@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:shipwreck",
+  "biomes": "#benthosbathos:has_structure/black_sea_beached_shipwreck",
+  "step": "surface_structures",
+  "spawn_overrides": {},
+  "is_beached": true
+}

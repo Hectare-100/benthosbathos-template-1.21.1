@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "benthosbathos:item/magic_charm_pouch_sealed"
+  }
+}

@@ -2,6 +2,7 @@ package net.hectare100.benthosbathos.registry;
 
 import net.hectare100.benthosbathos.BenthosBathos;
 import net.hectare100.benthosbathos.effect.AbyssalBlessingEffect;
+import net.hectare100.benthosbathos.effect.EndlessDetonationEffect;
 import net.hectare100.benthosbathos.effect.TrueTurtleMasterEffect;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.effect.MobEffect;
@@ -20,6 +21,12 @@ public class ModEffects {
     // 真のタートルマスター
     public static final DeferredHolder<MobEffect, MobEffect> TRUE_TURTLE_MASTER =
             MOB_EFFECTS.register("true_turtle_master", TrueTurtleMasterEffect::new);
+
+    //無尽の起爆
+    public static final DeferredHolder<MobEffect, MobEffect> ENDLESS_DETONATION = MOB_EFFECTS.register(
+            "endless_detonation",
+            EndlessDetonationEffect::new
+    );
 
     public static void register(IEventBus eventBus) {
         MOB_EFFECTS.register(eventBus);

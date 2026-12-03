@@ -1,11 +1,8 @@
 package net.hectare100.benthosbathos.worldgen;
 
 import net.hectare100.benthosbathos.BenthosBathos;
-import net.minecraft.core.Holder;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
@@ -31,23 +28,20 @@ public final class BlackSeaBiomeInjector {
 
         BlackSeaCircleHelper.syncWorldSeed(serverLevel.getSeed());
 
-        Holder<Biome> blackSeaHolder = serverLevel.registryAccess()
-                .registryOrThrow(Registries.BIOME)
-                .getHolder(ModBiomes.BLACK_SEA)
-                .orElse(null);
-
-        if (blackSeaHolder == null) {
-            BenthosBathos.LOGGER.error("[BenthosBathos] ModBiomes.BLACK_SEA is missing from biome registry!");
-            return;
-        }
-
         ChunkGenerator generator = serverLevel.getChunkSource().getGenerator();
         BiomeSource currentSource = generator.getBiomeSource();
         if (currentSource instanceof BlackSeaBiomeSource) {
             return;
         }
 
-        BlackSeaBiomeSource wrappedSource = new BlackSeaBiomeSource(currentSource, blackSeaHolder);
+        BlackSeaBiomeSource wrappedSource;
+        try {
+            wrappedSource = BlackSeaBiomeSource.create(currentSource, serverLevel.registryAccess());
+        } catch (Exception e) {
+            BenthosBathos.LOGGER.error("[BenthosBathos] Failed to create BlackSeaBiomeSource (is benthosbathos:black_sea registered?): {}", e.getMessage());
+            return;
+        }
+
         boolean replacedGen = replaceBiomeSourceField(generator, wrappedSource);
 
         ChunkGeneratorStructureState structureState = serverLevel.getChunkSource().getGeneratorState();

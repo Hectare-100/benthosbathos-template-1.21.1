@@ -35,6 +35,25 @@ public class ModSchools {
             )
     );
 
+    // 触媒なしの遺物専用属性「アビスフォース」
+    public static final TagKey<Item> ABYSS_FORCE_FOCUS = ItemTags.create(
+            ResourceLocation.fromNamespaceAndPath("benthosbathos", "abyss_force_focus")
+    );
+
+    public static final DeferredHolder<SchoolType, SchoolType> ABYSS_FORCE = SCHOOLS.register(
+            "abyss_force",
+            () -> new SchoolType(
+                    ResourceLocation.fromNamespaceAndPath("benthosbathos", "abyss_force"),
+                    ABYSS_FORCE_FOCUS,
+                    Component.translatable("school.benthosbathos.abyss_force")
+                            .withStyle(Style.EMPTY.withColor(0xD94E1F)), // 遺物・熾烈な紅蓮オレンジ系
+                    ModAttributes.ABYSS_FORCE_SPELL_POWER,
+                    ModAttributes.ABYSS_FORCE_MAGIC_RESIST,
+                    SoundRegistry.FIRE_CAST,
+                    ModDamageTypes.ABYSS_FORCE_MAGIC
+            )
+    );
+
     public static void register(IEventBus eventBus) {
         SCHOOLS.register(eventBus);
     }

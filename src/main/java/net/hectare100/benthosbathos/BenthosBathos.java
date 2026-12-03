@@ -1,10 +1,12 @@
 package net.hectare100.benthosbathos;
 
 import com.mojang.logging.LogUtils;
+import com.mojang.serialization.MapCodec;
 import io.redspace.ironsspellbooks.api.registry.SchoolRegistry;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
 import net.hectare100.benthosbathos.entity.InnocentAbyssEntity;
 import net.hectare100.benthosbathos.registry.*;
+import net.hectare100.benthosbathos.worldgen.BlackSeaBiomeSource;
 import net.hectare100.benthosbathos.worldgen.BlackSeaRegion;
 import net.hectare100.benthosbathos.worldgen.BlackSeaSurfaceRules;
 import net.hectare100.benthosbathos.worldgen.ModFeatures;
@@ -15,6 +17,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -36,6 +39,13 @@ public class BenthosBathos {
     // クリエイティブタブのレジスタ
     public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS =
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MODID);
+
+    // BiomeSource Codec のレジスタ（ワールド保存時のシリアライズに必須）
+    public static final DeferredRegister<MapCodec<? extends BiomeSource>> BIOME_SOURCES =
+            DeferredRegister.create(Registries.BIOME_SOURCE, MODID);
+
+    public static final DeferredHolder<MapCodec<? extends BiomeSource>, MapCodec<BlackSeaBiomeSource>> BLACK_SEA_SOURCE =
+            BIOME_SOURCES.register("black_sea", () -> BlackSeaBiomeSource.CODEC);
 
     // ベントスバトス専用クリエイティブタブ（SPAWN_EGGSの後ろに配置）
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> BENTHOS_TAB =
@@ -92,6 +102,7 @@ public class BenthosBathos {
 
         // --- 5. ワールド生成・構造物の登録 ---
         ModStructures.register(modEventBus);
+        BIOME_SOURCES.register(modEventBus);
 
         modEventBus.addListener(this::commonSetup);
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);

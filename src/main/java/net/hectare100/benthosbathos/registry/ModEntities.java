@@ -2,6 +2,7 @@ package net.hectare100.benthosbathos.registry;
 
 import net.hectare100.benthosbathos.BenthosBathos;
 import net.hectare100.benthosbathos.entity.*;
+import net.hectare100.benthosbathos.entity.innocent_abyss.WitheringLightningEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -120,7 +121,48 @@ public class ModEntities {
                             .build("dismantling_ray")
             );
 
+    public static final DeferredHolder<EntityType<?>, EntityType<BlazeLeapExplosionEntity>> BLAZE_LEAP_EXPLOSION =
+            ENTITY_TYPES.register("blaze_leap_explosion", () -> EntityType.Builder.<BlazeLeapExplosionEntity>of(
+                            BlazeLeapExplosionEntity::new, MobCategory.MISC)
+                    .sized(0.5F, 0.5F)
+                    .clientTrackingRange(128)
+                    .updateInterval(1)
+                    .build("blaze_leap_explosion"));
+
     public static void register(IEventBus eventBus) {
         ENTITY_TYPES.register(eventBus);
     }
+
+    public static final DeferredHolder<EntityType<?>, EntityType<WitheringLightningEntity>> WITHERING_LIGHTNING =
+            ENTITY_TYPES.register("withering_lightning", () ->
+                    EntityType.Builder.<WitheringLightningEntity>of(
+                                    WitheringLightningEntity::new, MobCategory.MISC)
+                            .sized(0.25F, 0.25F)
+                            .clientTrackingRange(64)
+                            .updateInterval(1)
+                            .noSave()
+                            .build("withering_lightning")
+            );
+
+    public static final DeferredHolder<EntityType<?>, EntityType<net.hectare100.benthosbathos.entity.ConceiterProjectileEntity>> CONCEITER_PROJECTILE =
+            ENTITY_TYPES.register("conceiter_projectile", () ->
+                    EntityType.Builder.<net.hectare100.benthosbathos.entity.ConceiterProjectileEntity>of(
+                                    net.hectare100.benthosbathos.entity.ConceiterProjectileEntity::new, MobCategory.MISC)
+                            .sized(0.3F, 0.3F) // 切っ先の鋭さに合わせたコンパクトな当たり判定
+                            .clientTrackingRange(64)
+                            .updateInterval(2)
+                            .build("conceiter_projectile")
+            );
+
+    public static final DeferredHolder<EntityType<?>, EntityType<net.hectare100.benthosbathos.entity.WitheringLightningEntity>> SPELL_WITHERING_LIGHTNING =
+            ENTITY_TYPES.register("spell_withering_lightning", () ->
+                    EntityType.Builder.<net.hectare100.benthosbathos.entity.WitheringLightningEntity>of(
+                                    net.hectare100.benthosbathos.entity.WitheringLightningEntity::new, MobCategory.MISC)
+                            .sized(0.25F, 0.25F)
+                            .clientTrackingRange(64)
+                            .updateInterval(1)
+                            .noSave()
+                            .build("spell_withering_lightning")
+            );
+
 }
