@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "benthosbathos:item/excited_benthos_crystal"
+  }
+}

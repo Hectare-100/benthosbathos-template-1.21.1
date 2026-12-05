@@ -1,0 +1,6 @@
+{
+  "type": "benthosbathos:darkness_sinkhole",
+  "biomes": "benthosbathos:black_sea",
+  "spawn_overrides": {},
+  "step": "surface_structures"
+}
