@@ -122,16 +122,18 @@ public class WitheringLightningSpell extends AbstractSpell {
      * 弱体化X・移動速度低下X・粉砕X（15秒）と疫病X・衰弱X・毒X（3秒）を付与する
      */
     private static void applyWitheringDebuffs(LivingEntity target) {
-        final int longDuration = 300;  // 15秒
-        final int shortDuration = 60;  // 3秒
-        final int levelTen = 9;        // レベルX (amplifier 9)
+        int longDuration = 300;  // 15秒
+        int shortDuration = 60;  // 3秒
+        int levelX = 9;          // amplifier 9 = レベルX（10）
 
-        target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, longDuration, levelTen));
-        target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, longDuration, levelTen));
-        target.addEffect(new MobEffectInstance(MobEffectRegistry.REND, longDuration, levelTen));
+        // 15秒間の能力・装甲剥奪デバフ
+        target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, longDuration, levelX));          // 弱体化 X
+        target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, longDuration, levelX)); // 移動速度低下 X
+        target.addEffect(new MobEffectInstance(MobEffectRegistry.REND, longDuration, levelX));       // 粉砕 X（ISS）
 
-        target.addEffect(new MobEffectInstance(MobEffectRegistry.BLIGHT, shortDuration, levelTen));
-        target.addEffect(new MobEffectInstance(MobEffects.WITHER, shortDuration, levelTen));
-        target.addEffect(new MobEffectInstance(MobEffects.POISON, shortDuration, levelTen));
+        // 3秒間の猛毒・衰弱デバフ
+        target.addEffect(new MobEffectInstance(MobEffectRegistry.BLIGHT, shortDuration, levelX));    // 疫病 X（ISS）
+        target.addEffect(new MobEffectInstance(MobEffects.WITHER, shortDuration, levelX));           // 衰弱 X
+        target.addEffect(new MobEffectInstance(MobEffects.POISON, shortDuration, levelX));           // 毒 X
     }
 }

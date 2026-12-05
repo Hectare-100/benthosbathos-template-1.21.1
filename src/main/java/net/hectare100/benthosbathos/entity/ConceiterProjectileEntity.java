@@ -6,18 +6,15 @@ import net.hectare100.benthosbathos.registry.ModEntities;
 import net.hectare100.benthosbathos.registry.ModItems;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtUtils;
-import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
@@ -37,13 +34,12 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 public class ConceiterProjectileEntity extends AbstractArrow {
 
@@ -54,36 +50,24 @@ public class ConceiterProjectileEntity extends AbstractArrow {
 
     private static final float MAX_HP_LOSS_DAMAGE = 20.0F;
     private static final float MIN_GUARANTEED_DAMAGE = 0.0F;
-    private static final int RANDOM_DEBUFF_DURATION = 160;
-    private static final int SELF_REFLECT_DURATION = 60;
+    private static final int RANDOM_DEBUFF_DURATION = 160;   // 相手へのランダムデバフ時間（8秒）
+    private static final int SELF_REFLECT_DURATION = 30;     // 自分へのトラウマ反射時間（3秒）
+    private static final int RANDOM_DEBUFF_BASE_AMP = 0;     // 初回付与時のレベル（0 = Lv.I）
+    private static final int SELF_REFLECT_BASE_AMP = 0;      // 自己反映時の初回レベル（0 = Lv.I）
+    private static final int MAX_STACK_AMPLIFIER = 254;      // オーバーフロー防止の上限
     private static final int REGEN_INHIBIT_TICKS = 160;
-    private static final int EXISTING_DEBUFF_EXTEND_TICKS = 20;
     private static final boolean TRANSFER_DEBUFF_TO_MOBS = true;
 
     // 刺さってから消滅するまでの時間（5秒 = 100 tick）
     private static final int STUCK_LIFETIME_TICKS = 100;
-    // 地面に刺さらず飛翔し続けた場合の最大生存時間（10秒 = 200 tick）
-    private static final int MAX_TOTAL_LIFETIME_TICKS = 200;
-
-    // ランダムデバフ抽選用の不変プール（ヒットごとのリスト生成・シャッフルを廃止）
-    private static final List<Holder<MobEffect>> DEBUFF_POOL = List.of(
-            MobEffects.WEAKNESS,
-            MobEffects.MOVEMENT_SLOWDOWN,
-            MobEffects.DIG_SLOWDOWN,
-            MobEffects.WITHER,
-            MobEffects.DARKNESS,
-            MobEffects.BLINDNESS,
-            MobEffects.HUNGER,
-            MobEffectRegistry.REND,
-            MobEffectRegistry.BLIGHT
-    );
 
     // 電撃の軌跡描画用の過去座標履歴
-    private final Deque<Vec3> trailPositions = new ArrayDeque<>(16);
+    private final Deque<Vec3> trailPositions = new ArrayDeque<>();
     private static final int MAX_TRAIL_POINTS = 15;
 
     @Nullable
     private UUID throwerUuid;
+    // 貫通時に同じ敵へ多段ヒットしないよう記録するセット
     private final Set<UUID> hitEntities = new HashSet<>();
 
     public ConceiterProjectileEntity(EntityType<? extends ConceiterProjectileEntity> type, Level level) {
@@ -102,16 +86,8 @@ public class ConceiterProjectileEntity extends AbstractArrow {
         return new ItemStack(ModItems.CONCEITER.get());
     }
 
-    @Override
-    public byte getPierceLevel() {
-        return (byte) 127;
-    }
-
-    /**
-     * 毎フレームの ArrayList コピーを避けるため、読み取り専用ビューを直接返す
-     */
-    public Collection<Vec3> getTrailPositions() {
-        return Collections.unmodifiableCollection(this.trailPositions);
+    public List<Vec3> getTrailPositions() {
+        return new ArrayList<>(this.trailPositions);
     }
 
     public boolean isStuckInGround() {
@@ -120,14 +96,14 @@ public class ConceiterProjectileEntity extends AbstractArrow {
 
     @Override
     public void tick() {
-        if (this.inGroundTime > STUCK_LIFETIME_TICKS || this.tickCount > MAX_TOTAL_LIFETIME_TICKS) {
+        if (this.inGroundTime > STUCK_LIFETIME_TICKS) {
             this.discard();
             return;
         }
         if (this.level().isClientSide) {
             if (!this.inGround) {
                 this.trailPositions.addLast(this.position());
-                if (this.trailPositions.size() > MAX_TRAIL_POINTS) {
+                while (this.trailPositions.size() > MAX_TRAIL_POINTS) {
                     this.trailPositions.removeFirst();
                 }
             } else if (!this.trailPositions.isEmpty()) {
@@ -139,7 +115,10 @@ public class ConceiterProjectileEntity extends AbstractArrow {
 
     @Override
     protected boolean canHitEntity(Entity entity) {
-        return !this.hitEntities.contains(entity.getUUID()) && super.canHitEntity(entity);
+        if (this.hitEntities.contains(entity.getUUID())) {
+            return false;
+        }
+        return super.canHitEntity(entity);
     }
 
     @Nullable
@@ -164,7 +143,9 @@ public class ConceiterProjectileEntity extends AbstractArrow {
 
         if (!this.level().isClientSide) {
             Player thrower = (this.throwerUuid != null) ? this.level().getPlayerByUUID(this.throwerUuid) : null;
-            if (thrower == null || !thrower.isAlive() || thrower.isRemoved()) {
+            boolean isEmptyEffect = (thrower == null || !thrower.isAlive() || thrower.isRemoved());
+
+            if (isEmptyEffect) {
                 this.playSound(SoundEvents.TRIDENT_HIT, 0.8F, 0.7F);
                 return;
             }
@@ -178,19 +159,16 @@ public class ConceiterProjectileEntity extends AbstractArrow {
             targetEntity.hurt(damageSource, damage);
 
             if (targetEntity instanceof LivingEntity target && target != thrower) {
-                // 1. 相手にすでにかかっているデバフの残り時間を延長
-                extendExistingHarmfulEffects(target, EXISTING_DEBUFF_EXTEND_TICKS);
-
-                // 2. 異界の敵への再生阻害
                 if (isOtherworldly(target)) {
                     inhibitRegeneration(target, REGEN_INHIBIT_TICKS);
                 }
-
-                // 3 & 4. 術者のアクティブ効果を1回の走査で伝染・押し付け処理
-                processThrowerEffects(thrower, target);
-
-                // 5. ランダムデバフ付与＆術者反射
-                applyRandomDebuffWithTrauma(thrower, target, this.random);
+                if (target instanceof Player targetPlayer) {
+                    contagionBeneficialEffects(thrower, targetPlayer);
+                }
+                if (target instanceof Player || TRANSFER_DEBUFF_TO_MOBS) {
+                    transferHarmfulEffects(thrower, target);
+                }
+                applyRandomDebuffWithTrauma(thrower, target);
             }
 
             if (this.level() instanceof ServerLevel serverLevel) {
@@ -201,123 +179,96 @@ public class ConceiterProjectileEntity extends AbstractArrow {
         this.playSound(SoundEvents.TRIDENT_HIT, 1.0F, 0.85F);
     }
 
-    private static void extendExistingHarmfulEffects(LivingEntity target, int extraTicks) {
-        if (extraTicks <= 0 || target.getActiveEffects().isEmpty()) {
-            return;
-        }
-        List<MobEffectInstance> toUpdate = null;
-        for (MobEffectInstance inst : target.getActiveEffects()) {
-            if (inst.getEffect().value().getCategory() == MobEffectCategory.HARMFUL) {
-                if (toUpdate == null) {
-                    toUpdate = new ArrayList<>();
-                }
-                toUpdate.add(new MobEffectInstance(
-                        inst.getEffect(),
-                        inst.getDuration() + extraTicks,
-                        inst.getAmplifier(),
-                        inst.isAmbient(),
-                        inst.isVisible(),
-                        inst.showIcon()
-                ));
-            }
-        }
-        if (toUpdate != null) {
-            for (MobEffectInstance extended : toUpdate) {
-                target.removeEffect(extended.getEffect());
-                target.addEffect(extended);
-            }
-        }
-    }
-
     private static boolean isOtherworldly(LivingEntity target) {
         return target.getType().is(OTHERWORLDLY_TAG) || target instanceof InnocentAbyssEntity;
     }
 
     private static void inhibitRegeneration(LivingEntity target, int durationTicks) {
         target.removeEffect(MobEffects.REGENERATION);
-        addOrAccumulateEffect(target, new MobEffectInstance(MobEffectRegistry.BLIGHT, durationTicks, 1));
+        applyOrStackEffect(target, new MobEffectInstance(MobEffectRegistry.BLIGHT, durationTicks, 1));
         if (target instanceof InnocentAbyssEntity innocentAbyss) {
             innocentAbyss.nullifyHealOnly(durationTicks);
         }
     }
 
-    /**
-     * 術者のバフ伝染（対プレイヤー）とデバフ押し付けを1回の走査でまとめて処理する
-     */
-    private static void processThrowerEffects(Player source, LivingEntity target) {
-        Collection<MobEffectInstance> sourceEffects = source.getActiveEffects();
-        if (sourceEffects.isEmpty()) {
-            return;
-        }
-
-        boolean canContagion = target instanceof Player;
-        boolean canTransfer = canContagion || TRANSFER_DEBUFF_TO_MOBS;
-        if (!canContagion && !canTransfer) {
-            return;
-        }
-
-        List<MobEffectInstance> toApply = null;
-        List<Holder<MobEffect>> toRemoveFromSource = null;
-
-        for (MobEffectInstance inst : sourceEffects) {
-            MobEffectCategory category = inst.getEffect().value().getCategory();
-            if (canContagion && category == MobEffectCategory.BENEFICIAL) {
-                if (toApply == null) toApply = new ArrayList<>();
-                toApply.add(copyEffect(inst));
-            } else if (canTransfer && category == MobEffectCategory.HARMFUL) {
-                if (toApply == null) toApply = new ArrayList<>();
-                if (toRemoveFromSource == null) toRemoveFromSource = new ArrayList<>();
-                toApply.add(copyEffect(inst));
-                toRemoveFromSource.add(inst.getEffect());
+    private static void contagionBeneficialEffects(Player source, Player target) {
+        List<MobEffectInstance> activeCopy = new ArrayList<>(source.getActiveEffects());
+        for (MobEffectInstance inst : activeCopy) {
+            if (inst.getEffect().value().getCategory() == MobEffectCategory.BENEFICIAL) {
+                MobEffectInstance copied = new MobEffectInstance(
+                        inst.getEffect(),
+                        inst.getDuration(),
+                        inst.getAmplifier(),
+                        inst.isAmbient(),
+                        inst.isVisible(),
+                        inst.showIcon()
+                );
+                applyOrStackEffect(target, copied);
             }
         }
+    }
 
-        if (toRemoveFromSource != null) {
-            for (Holder<MobEffect> holder : toRemoveFromSource) {
+    private static void transferHarmfulEffects(Player source, LivingEntity target) {
+        List<MobEffectInstance> activeCopy = new ArrayList<>(source.getActiveEffects());
+        for (MobEffectInstance inst : activeCopy) {
+            if (inst.getEffect().value().getCategory() == MobEffectCategory.HARMFUL) {
+                Holder<MobEffect> holder = inst.getEffect();
+                MobEffectInstance moved = new MobEffectInstance(
+                        holder,
+                        inst.getDuration(),
+                        inst.getAmplifier(),
+                        inst.isAmbient(),
+                        inst.isVisible(),
+                        inst.showIcon()
+                );
                 source.removeEffect(holder);
-            }
-        }
-        if (toApply != null) {
-            for (MobEffectInstance effect : toApply) {
-                addOrAccumulateEffect(target, effect);
+                applyOrStackEffect(target, moved);
             }
         }
     }
 
-    private static MobEffectInstance copyEffect(MobEffectInstance inst) {
-        return new MobEffectInstance(
-                inst.getEffect(),
-                inst.getDuration(),
-                inst.getAmplifier(),
-                inst.isAmbient(),
-                inst.isVisible(),
-                inst.showIcon()
-        );
+    /**
+     * ワールドに登録されている全Modの有害エフェクト（HARMFUL）から1種を抽選して付与する
+     */
+    private static void applyRandomDebuffWithTrauma(Player thrower, LivingEntity target) {
+        List<Holder<MobEffect>> pool = BuiltInRegistries.MOB_EFFECT.holders()
+                .filter(holder -> holder.value().getCategory() == MobEffectCategory.HARMFUL)
+                // 即時ダメージ系（isInstantenous）は持続時間を与えると毎tick発動して即死級になるため除外
+                .filter(holder -> !holder.value().isInstantenous())
+                .<Holder<MobEffect>>map(holder -> holder)
+                .collect(Collectors.toCollection(ArrayList::new));
+
+        if (pool.isEmpty()) {
+            return;
+        }
+
+        Holder<MobEffect> chosen = pool.get(target.getRandom().nextInt(pool.size()));
+
+        applyOrStackEffect(target, new MobEffectInstance(chosen, RANDOM_DEBUFF_DURATION, RANDOM_DEBUFF_BASE_AMP));
+        applyOrStackEffect(thrower, new MobEffectInstance(chosen, SELF_REFLECT_DURATION, SELF_REFLECT_BASE_AMP));
     }
 
-    private static void applyRandomDebuffWithTrauma(Player thrower, LivingEntity target, RandomSource random) {
-        Holder<MobEffect> chosen = DEBUFF_POOL.get(random.nextInt(DEBUFF_POOL.size()));
-        addOrAccumulateEffect(target, new MobEffectInstance(chosen, RANDOM_DEBUFF_DURATION, 1));
-        addOrAccumulateEffect(thrower, new MobEffectInstance(chosen, SELF_REFLECT_DURATION, 0));
-    }
-
-    private static void addOrAccumulateEffect(LivingEntity entity, MobEffectInstance newEffect) {
+    /**
+     * すでに同じエフェクトが付与されている場合はレベル（amplifier）を +1 し、
+     * 持続時間は「既存の残り時間」と「新規時間」の長い方を採用して上書きする
+     */
+    private static void applyOrStackEffect(LivingEntity entity, MobEffectInstance newEffect) {
         Holder<MobEffect> holder = newEffect.getEffect();
         MobEffectInstance existing = entity.getEffect(holder);
 
         if (existing != null) {
-            int combinedDuration = existing.getDuration() + newEffect.getDuration();
-            int mergedAmplifier = Math.max(existing.getAmplifier(), newEffect.getAmplifier());
-            MobEffectInstance merged = new MobEffectInstance(
+            int nextAmplifier = Math.min(existing.getAmplifier() + 1, MAX_STACK_AMPLIFIER);
+            int nextDuration = Math.max(existing.getDuration(), newEffect.getDuration());
+            MobEffectInstance stacked = new MobEffectInstance(
                     holder,
-                    combinedDuration,
-                    mergedAmplifier,
-                    newEffect.isAmbient() && existing.isAmbient(),
-                    newEffect.isVisible() || existing.isVisible(),
-                    newEffect.showIcon() || existing.showIcon()
+                    nextDuration,
+                    nextAmplifier,
+                    newEffect.isAmbient(),
+                    newEffect.isVisible(),
+                    newEffect.showIcon()
             );
             entity.removeEffect(holder);
-            entity.addEffect(merged);
+            entity.addEffect(stacked);
         } else {
             entity.addEffect(newEffect);
         }
@@ -334,13 +285,6 @@ public class ConceiterProjectileEntity extends AbstractArrow {
         if (this.throwerUuid != null) {
             tag.putUUID("ThrowerUUID", this.throwerUuid);
         }
-        if (!this.hitEntities.isEmpty()) {
-            ListTag hitList = new ListTag();
-            for (UUID uuid : this.hitEntities) {
-                hitList.add(NbtUtils.createUUID(uuid));
-            }
-            tag.put("HitEntities", hitList);
-        }
     }
 
     @Override
@@ -348,13 +292,6 @@ public class ConceiterProjectileEntity extends AbstractArrow {
         super.readAdditionalSaveData(tag);
         if (tag.hasUUID("ThrowerUUID")) {
             this.throwerUuid = tag.getUUID("ThrowerUUID");
-        }
-        this.hitEntities.clear();
-        if (tag.contains("HitEntities", Tag.TAG_LIST)) {
-            ListTag hitList = tag.getList("HitEntities", Tag.TAG_INT_ARRAY);
-            for (Tag element : hitList) {
-                this.hitEntities.add(NbtUtils.loadUUID(element));
-            }
         }
     }
 }

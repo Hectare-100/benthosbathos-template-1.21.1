@@ -107,5 +107,13 @@
   "item.benthosbathos.conceiter.ability": "使い手が傷つき死の淵へ近づくほど鋭さを増し、身に宿る祝福と古傷の呪いを穿った相手へと押し付ける",
   "item.benthosbathos.conceiter.boss_effect": "異界の理をむしばみ、傷が癒える営みを一時的に食い止める——ただし打ち込んだ苦痛は、使い手自身にも微かに跳ね返る",
   "spell.benthosbathos.withering_lightning": "凋落の稲妻",
-  "spell.benthosbathos.withering_lightning.guide": "本来は深淵の遺物にのみ宿る禁呪を、人工の黒杭へ無理やり封じ込めたもの。漆黒の雷を突き出して対象の力を損なわせ、異界の再生すら一時的に蝕む。持ち主はこれをただの便利な呪具と思い込んでいるが、真に打ち込まれているのは使い手自身の内面である。"
+  "spell.benthosbathos.withering_lightning.guide": "本来は深淵の遺物にのみ宿る禁呪を、人工の黒杭へ無理やり封じ込めたもの。漆黒の雷を突き出して対象の力を損なわせ、異界の再生すら一時的に蝕む。持ち主はこれをただの便利な呪具と思い込んでいるが、真に打ち込まれているのは使い手自身の内面である。",
+
+  "item.benthosbathos.staber": "人工遺物-針穿血（ステイバー）",
+  "spell.benthosbathos.ancient_blood_pact": "古き血の契約",
+  "effect.benthosbathos.thirsty_contractor": "渇望の契約者",
+  "effect.benthosbathos.blood_pact": "血の契約",
+  "effect.benthosbathos.swelling_blood_tide": "満ちる血潮",
+
+  "item.benthosbathos.dimensional_compass": "異元を指すコンパス"
 }

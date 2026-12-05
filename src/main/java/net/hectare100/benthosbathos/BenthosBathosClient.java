@@ -298,4 +298,53 @@ public class BenthosBathosClient {
             event.register(AbyssaliteIngotRenderer.BASE_MODEL_LOC);
         }
     }
+
+    // =========================================================================
+    // ★ 修正版：『満ちる血潮』効果中の赤色ハイライト描画 ＆ サバイバル限定スロット固定
+    // =========================================================================
+    private static final String BLOOD_TIDE_TEAM_NAME = "bb_blood_tide_highlight";
+    private static final java.util.Set<Integer> HIGHLIGHTED_HOSTILE_IDS = new java.util.HashSet<>();
+
+    /**
+     * クライアント側でもサバイバル中のホットバー選択をステイバーに固定（チラつき防止）
+     */
+    @SubscribeEvent
+    public static void onClientTickBloodTideLock(ClientTickEvent.Pre event) {
+        Minecraft mc = Minecraft.getInstance();
+        Player player = mc.player;
+        if (player == null || mc.gameMode == null) return;
+
+        if (mc.gameMode.getPlayerMode() == net.minecraft.world.level.GameType.SURVIVAL
+                && player.hasEffect(ModEffects.SWELLING_BLOOD_TIDE)) {
+            var inv = player.getInventory();
+            if (!(inv.getSelected().getItem() instanceof net.hectare100.benthosbathos.item.StaberItem)) {
+                for (int i = 0; i < 9; i++) {
+                    if (inv.getItem(i).getItem() instanceof net.hectare100.benthosbathos.item.StaberItem) {
+                        inv.selected = i;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * マウスホイールによるホットバースクロール切り替えを抑止（サバイバル＆満ちる血潮中）
+     */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onMouseScrollBloodTide(net.neoforged.neoforge.client.event.InputEvent.MouseScrollingEvent event) {
+        Minecraft mc = Minecraft.getInstance();
+        Player player = mc.player;
+        if (player == null || mc.gameMode == null || mc.screen != null) return;
+
+        if (mc.gameMode.getPlayerMode() == net.minecraft.world.level.GameType.SURVIVAL
+                && player.hasEffect(ModEffects.SWELLING_BLOOD_TIDE)) {
+            for (int i = 0; i < 9; i++) {
+                if (player.getInventory().getItem(i).getItem() instanceof net.hectare100.benthosbathos.item.StaberItem) {
+                    event.setCanceled(true);
+                    return;
+                }
+            }
+        }
+    }
 }

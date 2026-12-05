@@ -15,6 +15,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
@@ -30,15 +32,22 @@ import java.util.UUID;
 
 public class StarlightShardEntity extends Projectile {
 
-    // 状態定数
+    // 状態定数（モブに刺さった場合のみ残留する）
     public static final int STATE_FLYING = 0;       // 飛翔中
-    public static final int STATE_STUCK_MOB = 1;    // モブに突き刺さり、ブロックに当たるまで引きずり中
-    public static final int STATE_PINNED_BLOCK = 2; // ブロックに突き刺さり、0.5秒間釘付け中
+    public static final int STATE_STUCK_MOB = 1;    // モブに突き刺さり、引っ張りながら移動中
+    public static final int STATE_PINNED_MOB = 2;   // モブを連行したままブロックに刺さり、0.5秒間釘付け中
+
+    // 生存・距離リミット（どんな状態でも確実に消える安全装置）
+    private static final int MAX_TOTAL_LIFETIME_TICKS = 160; // 全状態共通の絶対寿命（8秒）
+    private static final int MAX_FLIGHT_TICKS = 100;         // 未命中のまま飛翔できる上限（5秒）
+    private static final int MAX_STUCK_MOB_TICKS = 60;       // モブ牽引の上限（3秒）
+    private static final int BLOCK_PIN_DURATION_TICKS = 10;  // モブ連行時の壁・地面釘付け時間（0.5秒）
+    private static final double ACTIVE_PLAYER_RANGE = 160.0D;// プレイヤーがこの範囲外に出たら即削除
+    private static final double MAX_ATTACH_DISTANCE_SQR = 16.0D; // 対象から4m以上離れたら刺さり解除
 
     // 飛翔パラメータ（落下係数を抑えて遠くまで飛ぶ）
     private static final double GRAVITY_ACCEL = -0.0135D;
     private static final double AIR_DRAG = 0.996D;
-    private static final int MAX_FLIGHT_TICKS = 260;
 
     // モブ突き刺さり・牽引パラメータ
     private static final int STUCK_DAMAGE_INTERVAL = 5;      // 0.25秒ごとに継続ダメージ
@@ -46,9 +55,6 @@ public class StarlightShardEntity extends Projectile {
     private static final float STUCK_TICK_DAMAGE = 2.5F;     // 引きずり中の継続ダメージ
     private static final double PULL_ACCEL_PER_TICK = 0.16D; // 進行方向への牽引加速度
     private static final double MAX_PULL_SPEED = 1.25D;      // 牽引による最大移動速度
-
-    // ブロック着弾時の釘付け時間（0.5秒 = 10 tick）
-    private static final int BLOCK_PIN_DURATION_TICKS = 10;
 
     private static final EntityDataAccessor<Integer> SHARD_STATE =
             SynchedEntityData.defineId(StarlightShardEntity.class, EntityDataSerializers.INT);
@@ -88,36 +94,76 @@ public class StarlightShardEntity extends Projectile {
         return getShardState() != STATE_FLYING;
     }
 
-    @Nullable
-    private LivingEntity resolveStuckTarget() {
-        if (this.cachedStuckTarget != null && this.cachedStuckTarget.isAlive() && !this.cachedStuckTarget.isRemoved()) {
-            return this.cachedStuckTarget;
+    /**
+     * 命中・突き刺さり対象を「プレイヤー・モンスター・動物」のみに限定
+     */
+    private boolean isValidShardTarget(@Nullable Entity entity) {
+        if (!(entity instanceof LivingEntity living) || !living.isAlive() || living.isRemoved()) {
+            return false;
         }
-        if (this.stuckTargetUUID != null && this.level() instanceof ServerLevel serverLevel) {
+        if (living == this.getOwner() || living instanceof InnocentAbyssEntity) {
+            return false;
+        }
+        if (living instanceof Player player) {
+            return !player.isCreative() && !player.isSpectator();
+        }
+        return (living instanceof Enemy) || (living instanceof Animal);
+    }
+
+    /**
+     * 刺さっている対象が有効かつ近くにいるか確認する（いなければ残り続ける処理をキャンセル）
+     */
+    @Nullable
+    private LivingEntity resolveNearbyStuckTarget() {
+        LivingEntity candidate = null;
+        if (this.cachedStuckTarget != null && isValidShardTarget(this.cachedStuckTarget)) {
+            candidate = this.cachedStuckTarget;
+        } else if (this.stuckTargetUUID != null && this.level() instanceof ServerLevel serverLevel) {
             Entity found = serverLevel.getEntity(this.stuckTargetUUID);
-            if (found instanceof LivingEntity living && living.isAlive()) {
-                this.cachedStuckTarget = living;
-                return living;
+            if (isValidShardTarget(found)) {
+                this.cachedStuckTarget = (LivingEntity) found;
+                candidate = this.cachedStuckTarget;
             }
         }
-        return null;
+
+        if (candidate == null) {
+            return null;
+        }
+        // 何らかの要因で対象が近くから離れた場合も残留をキャンセルする
+        if (candidate.distanceToSqr(this) > MAX_ATTACH_DISTANCE_SQR) {
+            return null;
+        }
+        return candidate;
     }
 
     @Override
     public void tick() {
         super.tick();
 
+        if (!this.level().isClientSide) {
+            // 1. 全状態共通の絶対寿命チェック
+            if (this.tickCount >= MAX_TOTAL_LIFETIME_TICKS) {
+                this.discard();
+                return;
+            }
+            // 2. ロード範囲・プレイヤー距離外チェック（近くにプレイヤーがいなければ即削除）
+            if (this.tickCount % 10 == 0 && !this.level().hasNearbyAlivePlayer(this.getX(), this.getY(), this.getZ(), ACTIVE_PLAYER_RANGE)) {
+                this.discard();
+                return;
+            }
+        }
+
         int state = getShardState();
         if (state == STATE_STUCK_MOB) {
             tickStuckInMob();
             return;
         }
-        if (state == STATE_PINNED_BLOCK) {
-            tickPinnedInBlock();
+        if (state == STATE_PINNED_MOB) {
+            tickPinnedMobInBlock();
             return;
         }
 
-        if (!this.level().isClientSide && this.tickCount > MAX_FLIGHT_TICKS) {
+        if (!this.level().isClientSide && this.tickCount >= MAX_FLIGHT_TICKS) {
             this.discard();
             return;
         }
@@ -147,7 +193,7 @@ public class StarlightShardEntity extends Projectile {
     }
 
     /**
-     * モブに突き刺さった状態：ブロックに当たるまで消えずに進行方向へ引っ張り続ける
+     * モブに突き刺さった状態：近くに対象がいる間だけ引っ張り続け、いなくなれば即削除
      */
     private void tickStuckInMob() {
         if (this.level().isClientSide) {
@@ -165,22 +211,18 @@ public class StarlightShardEntity extends Projectile {
             return;
         }
 
-        LivingEntity target = resolveStuckTarget();
-        // 連行中のモブが途中で死亡した場合は、元の飛翔方向へ再射出してブロックに当たるまで飛ぶ
-        if (target == null || !target.isAlive() || target.isRemoved()) {
-            this.stuckTargetUUID = null;
-            this.cachedStuckTarget = null;
-            this.entityData.set(SHARD_STATE, STATE_FLYING);
-            this.noPhysics = false;
-            this.setDeltaMovement(this.pullDirection.scale(0.85D));
+        LivingEntity target = resolveNearbyStuckTarget();
+        // 近くに当たった対象がいない・死亡した・時間上限に達した場合は残り続ける処理をキャンセルして削除
+        if (target == null || this.stateTicks >= MAX_STUCK_MOB_TICKS) {
+            shatterAndDiscard();
             return;
         }
 
         Vec3 prevShardPos = this.position();
         Vec3 embedPos = target.getBoundingBox().getCenter().add(this.stuckOffset);
 
-        // 移動ベクトルにわずかな下向き成分を加え、水平飛行でもやがて地面・壁へ到達するようにする
-        this.pullDirection = this.pullDirection.add(0.0D, -0.008D, 0.0D).normalize();
+        // 移動ベクトルにわずかな下向き成分を加え、やがて地面・壁へ到達するようにする
+        this.pullDirection = this.pullDirection.add(0.0D, -0.012D, 0.0D).normalize();
 
         Vec3 currentVel = target.getDeltaMovement();
         double lift = target.onGround() ? 0.05D : 0.0D;
@@ -202,7 +244,7 @@ public class StarlightShardEntity extends Projectile {
         this.setPos(embedPos.x, embedPos.y, embedPos.z);
         this.setDeltaMovement(Vec3.ZERO);
 
-        // 子弾またはモブの進行先がブロック（地面・壁）に接触したか判定
+        // モブを連行したままブロック（地面・壁）に接触したか判定
         Vec3 probeStart = prevShardPos;
         Vec3 probeEnd = embedPos.add(this.pullDirection.scale(0.65D));
         BlockHitResult blockHit = this.level().clip(new ClipContext(
@@ -214,7 +256,7 @@ public class StarlightShardEntity extends Projectile {
 
         if (blockHit.getType() == HitResult.Type.BLOCK || target.horizontalCollision || target.verticalCollision) {
             Vec3 pinPos = blockHit.getType() == HitResult.Type.BLOCK ? blockHit.getLocation() : embedPos;
-            enterPinnedInBlockState(pinPos);
+            enterPinnedMobState(pinPos, target);
             return;
         }
 
@@ -229,7 +271,7 @@ public class StarlightShardEntity extends Projectile {
                 serverLevel.sendParticles(
                         ParticleTypes.END_ROD,
                         embedPos.x, embedPos.y, embedPos.z,
-                        4, 0.2D, 0.2D, 0.2D, 0.08D
+                        3, 0.2D, 0.2D, 0.2D, 0.08D
                 );
             }
         }
@@ -238,61 +280,54 @@ public class StarlightShardEntity extends Projectile {
     }
 
     /**
-     * ブロックに刺さった状態：スパークを出しながら0.5秒間（10 tick）その場に釘付けにする
+     * モブを連行してブロックに刺さった状態：スパークを出しながら0.5秒間釘付け（対象がいなくなれば即削除）
      */
-    private void tickPinnedInBlock() {
+    private void tickPinnedMobInBlock() {
         if (this.level().isClientSide) {
             return;
         }
 
-        LivingEntity target = resolveStuckTarget();
-        if (target != null && target.isAlive() && !target.isRemoved()) {
-            // 0.5秒間、刺さった地点にモブを完全に釘付け固定する
-            Vec3 lockCenter = this.pinnedAnchorPos.subtract(this.stuckOffset);
-            target.setDeltaMovement(Vec3.ZERO);
-            target.setPos(lockCenter.x, lockCenter.y - target.getBbHeight() * 0.5D, lockCenter.z);
-            target.fallDistance = 0.0F;
-            target.hurtMarked = true;
+        LivingEntity target = resolveNearbyStuckTarget();
+        if (target == null || this.stateTicks >= BLOCK_PIN_DURATION_TICKS) {
+            shatterAndDiscard();
+            return;
         }
+
+        Vec3 lockCenter = this.pinnedAnchorPos.subtract(this.stuckOffset);
+        target.setDeltaMovement(Vec3.ZERO);
+        target.setPos(lockCenter.x, lockCenter.y - target.getBbHeight() * 0.5D, lockCenter.z);
+        target.fallDistance = 0.0F;
+        target.hurtMarked = true;
 
         this.setPos(this.pinnedAnchorPos.x, this.pinnedAnchorPos.y, this.pinnedAnchorPos.z);
         this.setDeltaMovement(Vec3.ZERO);
 
         if (this.stateTicks % 2 == 0 && this.level() instanceof ServerLevel serverLevel) {
-            spawnImpactSparks(serverLevel, this.pinnedAnchorPos, 5);
-        }
-
-        if (this.stateTicks >= BLOCK_PIN_DURATION_TICKS) {
-            shatterAndDiscard();
-            return;
+            spawnImpactSparks(serverLevel, this.pinnedAnchorPos, 4);
         }
 
         this.stateTicks++;
     }
 
-    private void enterPinnedInBlockState(Vec3 pinLocation) {
-        this.entityData.set(SHARD_STATE, STATE_PINNED_BLOCK);
+    private void enterPinnedMobState(Vec3 pinLocation, LivingEntity target) {
+        this.entityData.set(SHARD_STATE, STATE_PINNED_MOB);
         this.noPhysics = true;
         this.stateTicks = 0;
         this.pinnedAnchorPos = pinLocation;
         this.setPos(pinLocation.x, pinLocation.y, pinLocation.z);
         this.setDeltaMovement(Vec3.ZERO);
 
-        LivingEntity target = resolveStuckTarget();
-        if (target != null && target.isAlive()) {
-            target.setDeltaMovement(Vec3.ZERO);
-            target.hurtMarked = true;
-        }
+        target.setDeltaMovement(Vec3.ZERO);
+        target.hurtMarked = true;
 
         playDullPierceSound(pinLocation, 0.85F);
 
         if (this.level() instanceof ServerLevel serverLevel) {
-            spawnImpactSparks(serverLevel, pinLocation, 14);
+            spawnImpactSparks(serverLevel, pinLocation, 12);
         }
     }
 
     private void playDullPierceSound(Vec3 pos, float volume) {
-        // 「ドシュッ」という重く鈍い突き刺さり音
         this.level().playSound(
                 null, pos.x, pos.y, pos.z,
                 SoundEvents.TRIDENT_HIT, SoundSource.HOSTILE,
@@ -341,7 +376,7 @@ public class StarlightShardEntity extends Projectile {
             serverLevel.sendParticles(
                     ParticleTypes.END_ROD,
                     this.getX(), this.getY() + 0.15D, this.getZ(),
-                    8, 0.25D, 0.25D, 0.25D, 0.12D
+                    6, 0.25D, 0.25D, 0.25D, 0.12D
             );
         }
         this.discard();
@@ -352,16 +387,7 @@ public class StarlightShardEntity extends Projectile {
         if (getShardState() != STATE_FLYING) {
             return false;
         }
-        if (!(target instanceof LivingEntity living) || !living.isAlive()) {
-            return false;
-        }
-        if (target == this.getOwner() || target instanceof InnocentAbyssEntity) {
-            return false;
-        }
-        if (target instanceof Player player && (player.isCreative() || player.isSpectator())) {
-            return false;
-        }
-        return true;
+        return isValidShardTarget(target);
     }
 
     @Override
@@ -370,10 +396,12 @@ public class StarlightShardEntity extends Projectile {
             return;
         }
 
-        if (!(result.getEntity() instanceof LivingEntity target) || !target.isAlive()) {
+        if (!isValidShardTarget(result.getEntity())) {
             this.discard();
             return;
         }
+
+        LivingEntity target = (LivingEntity) result.getEntity();
 
         Vec3 vel = this.getDeltaMovement();
         if (vel.lengthSqr() > 1.0E-6D) {
@@ -403,25 +431,27 @@ public class StarlightShardEntity extends Projectile {
         target.hurt(this.damageSources().indirectMagic(this, owner), INITIAL_IMPACT_DAMAGE);
         target.invulnerableTime = 0;
 
-        // 命中時の鈍い刺さり音
         playDullPierceSound(result.getLocation(), 1.15F);
 
         if (this.level() instanceof ServerLevel serverLevel) {
             serverLevel.sendParticles(
                     ParticleTypes.END_ROD,
                     result.getLocation().x, result.getLocation().y, result.getLocation().z,
-                    10, 0.2D, 0.2D, 0.2D, 0.14D
+                    8, 0.2D, 0.2D, 0.2D, 0.14D
             );
         }
     }
 
     @Override
     protected void onHitBlock(BlockHitResult result) {
-        if (getShardState() != STATE_FLYING || this.level().isClientSide) {
+        if (this.level().isClientSide) {
             return;
         }
-        // モブに当たらず直接ブロックへ刺さった場合もスパークを出して0.5秒間刺さり続ける
-        enterPinnedInBlockState(result.getLocation());
+        // 近くに当たったモブがいない（単体でブロックに当たった）場合は残留せず即削除
+        if (this.level() instanceof ServerLevel serverLevel) {
+            spawnImpactSparks(serverLevel, result.getLocation(), 6);
+        }
+        this.discard();
     }
 
     @Override

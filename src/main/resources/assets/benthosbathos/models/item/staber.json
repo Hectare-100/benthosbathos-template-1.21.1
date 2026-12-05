@@ -1,0 +1,18 @@
+{
+  "loader": "neoforge:separate_transforms",
+  "gui_light": "front",
+  "base": {
+    "parent": "benthosbathos:item/staber_handheld"
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "benthosbathos:item/staber_icon"
+    },
+    "ground": {
+      "parent": "benthosbathos:item/staber_icon"
+    },
+    "fixed": {
+      "parent": "benthosbathos:item/staber_icon"
+    }
+  }
+}

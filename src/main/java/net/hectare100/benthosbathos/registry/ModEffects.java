@@ -28,6 +28,21 @@ public class ModEffects {
             EndlessDetonationEffect::new
     );
 
+    public static final DeferredHolder<MobEffect, MobEffect> THIRSTY_CONTRACTOR = MOB_EFFECTS.register(
+            "thirsty_contractor",
+            net.hectare100.benthosbathos.effect.ThirstyContractorEffect::new
+    );
+
+    public static final DeferredHolder<MobEffect, MobEffect> BLOOD_PACT = MOB_EFFECTS.register(
+            "blood_pact",
+            net.hectare100.benthosbathos.effect.BloodPactEffect::new
+    );
+
+    public static final DeferredHolder<MobEffect, MobEffect> SWELLING_BLOOD_TIDE = MOB_EFFECTS.register(
+            "swelling_blood_tide",
+            net.hectare100.benthosbathos.effect.SwellingBloodTideEffect::new
+    );
+
     public static void register(IEventBus eventBus) {
         MOB_EFFECTS.register(eventBus);
     }

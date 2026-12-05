@@ -7,37 +7,46 @@ import io.redspace.ironsspellbooks.api.spells.ISpellContainerMutable;
 import io.redspace.ironsspellbooks.api.spells.SpellData;
 import io.redspace.ironsspellbooks.registries.ComponentRegistry;
 import net.hectare100.benthosbathos.entity.ConceiterProjectileEntity;
+import net.hectare100.benthosbathos.registry.ModItems;
 import net.hectare100.benthosbathos.registry.ModSpells;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Rarity;
-import net.minecraft.world.item.SwordItem;
-import net.minecraft.world.item.Tiers;
-import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.*;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.SimpleTier;
 
 import java.util.List;
 
 public class ConceiterItem extends SwordItem {
 
-    private static final int MIN_THROW_CHARGE_TICKS = 10; // トライデントと同じ0.5秒チャージで投擲可能
+    private static final int MIN_THROW_CHARGE_TICKS = 5; // 0.25秒チャージで投擲可能
+
+    // ネザライト同等性能で、修理素材を「アビスライトインゴット」のみに限定した専用Tier
+    private static final Tier CONCEITER_TIER = new SimpleTier(
+            BlockTags.INCORRECT_FOR_NETHERITE_TOOL,
+            2031,
+            9.0F,
+            4.0F,
+            15,
+            () -> Ingredient.of(ModItems.ABYSSALITE_INGOT.get())
+    );
 
     public ConceiterItem() {
-        super(Tiers.NETHERITE, new Properties()
+        super(CONCEITER_TIER, new Properties()
                 .stacksTo(1)
                 .rarity(Rarity.EPIC)
                 .fireResistant()
-                .attributes(SwordItem.createAttributes(Tiers.NETHERITE, 3, -2.5F)));
+                .attributes(SwordItem.createAttributes(CONCEITER_TIER, 3, -2.5F)));
     }
 
     @Override
@@ -146,6 +155,6 @@ public class ConceiterItem extends SwordItem {
 
     @Override
     public boolean isValidRepairItem(ItemStack toRepair, ItemStack repair) {
-        return repair.is(net.hectare100.benthosbathos.registry.ModItems.ABYSSALITE_INGOT.get());
+        return repair.is(ModItems.ABYSSALITE_INGOT.get());
     }
 }

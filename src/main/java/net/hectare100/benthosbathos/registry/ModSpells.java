@@ -32,7 +32,10 @@ public class ModSpells {
     );
     public static final DeferredHolder<AbstractSpell, AbstractSpell> WITHERING_LIGHTNING =
             SPELLS.register("withering_lightning", net.hectare100.benthosbathos.spell.WitheringLightningSpell::new);
-
+    public static final DeferredHolder<AbstractSpell, AbstractSpell> ANCIENT_BLOOD_PACT = SPELLS.register(
+            "ancient_blood_pact",
+            net.hectare100.benthosbathos.spell.AncientBloodPactSpell::new
+    );
 
     public static void register(IEventBus eventBus) {
         SPELLS.register(eventBus);

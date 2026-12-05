@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "BBC",
+    "BDA",
+    "CAD"
+  ],
+  "key": {
+    "A": {
+      "item": "irons_spellbooks:blood_vial"
+    },
+    "B": {
+      "item": "benthosbathos:cursed_steel"
+    },
+    "C": {
+      "item": "irons_spellbooks:cinder_essence"
+    },
+    "D": {
+      "item": "minecraft:crying_obsidian"
+    }
+  },
+  "result": {
+    "id": "benthosbathos:staber",
+    "count": 1
+  }
+}

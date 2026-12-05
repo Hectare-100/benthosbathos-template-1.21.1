@@ -135,6 +135,14 @@ public class    ModItems {
     public static final DeferredItem<Item> CONCEITER = ITEMS.register("conceiter",
             net.hectare100.benthosbathos.item.ConceiterItem::new);
 
+    //ステイバー
+    public static final DeferredItem<Item> STABER = ITEMS.register("staber",
+            net.hectare100.benthosbathos.item.StaberItem::new);
+
+    // 異元を指すコンパス
+    public static final DeferredItem<Item> DIMENSIONAL_COMPASS = ITEMS.register("dimensional_compass",
+            net.hectare100.benthosbathos.item.DimensionalCompassItem::new);
+
 
 
 
