@@ -11,6 +11,7 @@ public class ModTags {
     public static class Structures {
         public static final TagKey<Structure> DARKNESS_SINKHOLE = create("darkness_sinkhole");
         public static final TagKey<Structure> ON_ABYSS_EXPLORER_MAPS = create("on_abyss_explorer_maps");
+        public static final TagKey<Structure> ABYSSAL_RUINS = create("abyssal_ruins"); // 追加
 
         private static TagKey<Structure> create(String name) {
             return TagKey.create(
@@ -19,4 +20,5 @@ public class ModTags {
             );
         }
     }
+
 }

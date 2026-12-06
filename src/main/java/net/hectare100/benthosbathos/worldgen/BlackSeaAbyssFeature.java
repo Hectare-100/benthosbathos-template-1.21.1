@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.feature.Feature;
@@ -21,6 +22,7 @@ import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConf
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 
 public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
@@ -32,9 +34,9 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
     private static final int UNDERGROUND_SEA_TOP_Y = 72;
     private static final int ABYSS_FLOOR_Y = -52;
 
-    // 周辺バイオームへ強力に食い込む外縁接続幅
-    private static final double OUTER_BLEND_DIST = 140.0;
-    private static final double INNER_BLEND_DIST = 90.0;
+    // 周辺バイオームとの外縁接続幅（負荷と自然さのバランスを最適化した幅）
+    private static final double OUTER_BLEND_DIST = 64.0;
+    private static final double INNER_BLEND_DIST = 56.0;
 
     // 正三角柱の散布設定
     private static final double PRISM_SCATTER_CELL = 26.0;
@@ -75,21 +77,81 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
 
         int startX = origin.getX();
         int startZ = origin.getZ();
+        int worldMinY = chunk.getMinBuildHeight();
         int worldMaxY = chunk.getMaxBuildHeight() - 1;
+
+        // 4x4 バイオームグリッドを事前キャッシュ
+        boolean[] blackSeaGrid = new boolean[16];
+        boolean chunkHasBlackSea = false;
+        for (int qx = 0; qx < 4; qx++) {
+            for (int qz = 0; qz < 4; qz++) {
+                boolean isBs = chunk.getNoiseBiome(qx, 16, qz).is(ModBiomes.BLACK_SEA);
+                blackSeaGrid[(qx << 2) | qz] = isBs;
+                chunkHasBlackSea |= isBs;
+            }
+        }
+
+        // 5x5 グリッド（4ブロック間隔）で境界距離と必要なバニラ高度を事前キャッシュ
+        double[] edgeDistGrid = new double[25];
+        double[] vanillaHeightGrid = new double[25];
+        boolean anyColumnActive = chunkHasBlackSea;
+        boolean needVanillaHeight = false;
+
+        for (int gx = 0; gx < 5; gx++) {
+            int wx = startX + (gx << 2);
+            for (int gz = 0; gz < 5; gz++) {
+                int wz = startZ + (gz << 2);
+                int idx = gx * 5 + gz;
+                double d = BlackSeaCircleHelper.getSignedDistanceFromEdge(wx + 0.5, wz + 0.5, worldSeed, sampler);
+                edgeDistGrid[idx] = d;
+                if (d >= -OUTER_BLEND_DIST) {
+                    anyColumnActive = true;
+                }
+                if (d > -OUTER_BLEND_DIST - 48.0 && d < INNER_BLEND_DIST + 48.0) {
+                    needVanillaHeight = true;
+                }
+            }
+        }
+
+        if (!anyColumnActive) {
+            return false;
+        }
+
+        if (needVanillaHeight) {
+            for (int gx = 0; gx < 5; gx++) {
+                int wx = startX + (gx << 2);
+                for (int gz = 0; gz < 5; gz++) {
+                    int wz = startZ + (gz << 2);
+                    int idx = gx * 5 + gz;
+                    vanillaHeightGrid[idx] = generator.getBaseHeight(
+                            wx, wz, Heightmap.Types.OCEAN_FLOOR_WG, level, randomState
+                    );
+                }
+            }
+        }
 
         BlackSeaCircleHelper.SinkholeOrigin basin = BlackSeaCircleHelper.findNearestSinkhole(
                 startX + 8, startZ + 8, worldSeed, biomeSource, sampler
         );
 
-        boolean chunkHasBlackSea = chunk.getNoiseBiome(2, 16, 2).is(ModBiomes.BLACK_SEA)
-                || chunk.getNoiseBiome(0, 16, 0).is(ModBiomes.BLACK_SEA)
-                || chunk.getNoiseBiome(3, 16, 3).is(ModBiomes.BLACK_SEA);
-
-        List<EquilateralPrism> prisms = collectEquilateralPrisms(
-                level, generator, randomState, sampler, startX, startZ, basin, chunkHasBlackSea, worldSeed
+        EquilateralPrism[] prisms = collectEquilateralPrisms(
+                level, generator, randomState, sampler,
+                startX, startZ, edgeDistGrid, vanillaHeightGrid, needVanillaHeight,
+                basin, chunkHasBlackSea, worldSeed
         );
 
-        List<WaterBubble> standardUndergroundCavities = collectUndergroundSeaCavities(startX, startZ, worldSeed);
+        WaterBubble[] standardUndergroundCavities = collectUndergroundSeaCavities(startX, startZ, worldSeed);
+        WaterBubble[] colBubbles = new WaterBubble[standardUndergroundCavities.length];
+
+        // チャンク内の全 LevelChunkSection を配列キャッシュ（セクション検索をゼロ化）
+        LevelChunkSection[] sections = chunk.getSections();
+        int minSectionY = worldMinY >> 4;
+
+        // 柱状地帯の列キャッシュ用バッファ（最大 3x3 = 9本）
+        double[] pillarX = new double[9];
+        double[] pillarZ = new double[9];
+        double[] pillarPhase = new double[9];
+        double[] pillarBaseRad = new double[9];
 
         BlockState water = Blocks.WATER.defaultBlockState();
         BlockState air = Blocks.AIR.defaultBlockState();
@@ -106,20 +168,22 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
         BlockState tuff = Blocks.TUFF.defaultBlockState();
         BlockState mud = Blocks.MUD.defaultBlockState();
 
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        List<BlockPos> pendingBioPlants = null;
         boolean placedAny = false;
 
         for (int lx = 0; lx < 16; lx++) {
             int wx = startX + lx;
+            double px = wx + 0.5;
+            int qxShift = (lx >> 2) << 2;
+
             for (int lz = 0; lz < 16; lz++) {
                 int wz = startZ + lz;
+                double pz = wz + 0.5;
 
-                boolean isColBlackSea = chunk.getNoiseBiome(lx >> 2, 16, lz >> 2).is(ModBiomes.BLACK_SEA);
-                double signedEdgeDist = BlackSeaCircleHelper.getSignedDistanceFromEdge(
-                        wx + 0.5, wz + 0.5, worldSeed, sampler
-                );
+                boolean isColBlackSea = blackSeaGrid[qxShift | (lz >> 2)];
+                double signedEdgeDist = sampleBilinearGrid(edgeDistGrid, lx, lz);
                 if (isColBlackSea && signedEdgeDist < 48.0) {
-                    signedEdgeDist = Math.max(signedEdgeDist, 48.0);
+                    signedEdgeDist = 48.0;
                 }
 
                 if (!isColBlackSea && signedEdgeDist < -OUTER_BLEND_DIST) {
@@ -128,18 +192,15 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
                 placedAny = true;
 
                 // =============================================================
-                // 段階 1: 高台ベース地形高度の生成（Y=124前後）
+                // 段階 1: 高台ベース地形高度の生成（Y=124前後・キャッシュ補間使用）
                 // =============================================================
-                double baseTerrainY = evaluateBaseTerrainHeight(
-                        level, generator, randomState, wx, wz, signedEdgeDist, worldSeed
-                );
+                double cachedVanillaY = needVanillaHeight ? sampleBilinearGrid(vanillaHeightGrid, lx, lz) : SEA_LEVEL;
+                double baseTerrainY = evaluateBaseTerrainHeightFast(wx, wz, signedEdgeDist, cachedVanillaY, worldSeed);
 
                 // =============================================================
                 // 段階 2: すり鉢状のシンクホール生成予定地の形成
                 // =============================================================
-                SinkholeFunnelState funnel = evaluateSinkholeFunnel(
-                        wx + 0.5, wz + 0.5, baseTerrainY, basin
-                );
+                SinkholeFunnelState funnel = evaluateSinkholeFunnel(px, pz, baseTerrainY, basin);
 
                 // 地上・地下のサブバイオーム種別を独立取得
                 BlackSeaSubBiomeHelper.SurfaceType surfaceSubBiome =
@@ -153,10 +214,10 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
                 double prismTopY = funnel.surfaceY;
                 EquilateralPrism winningPrism = null;
 
-                if (funnel.funnelPriority < 0.92) {
+                if (funnel.funnelPriority < 0.92 && prisms.length > 0) {
                     for (EquilateralPrism prism : prisms) {
-                        if (prism.contains(wx + 0.5, wz + 0.5)) {
-                            double candidateTopY = prism.sampleTopY(wx + 0.5, wz + 0.5);
+                        if (prism.contains(px, pz)) {
+                            double candidateTopY = prism.sampleTopY(px, pz);
                             if (candidateTopY > prismTopY) {
                                 prismTopY = candidateTopY;
                                 winningPrism = prism;
@@ -175,7 +236,7 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
                 boolean isBasinBowlRim = false;
                 if (activeSurfaceType == BlackSeaSubBiomeHelper.SurfaceType.BASIN_TERRACE && funnel.funnelPriority < 0.45) {
                     if (winningPrism != null) {
-                        isBasinBowlRim = winningPrism.isRim(wx + 0.5, wz + 0.5, 2.2);
+                        isBasinBowlRim = winningPrism.isRim(px, pz, 2.2);
                     } else {
                         double rimWave = Math.abs(valueNoise2D(wx * 0.085, wz * 0.085, worldSeed + 881L));
                         isBasinBowlRim = (rimWave > 0.58);
@@ -205,34 +266,80 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
                         : Math.min(worldMaxY, Math.max(SEA_LEVEL + 64, surfaceY + 48));
 
                 // =============================================================
-                // A. ダークネスシンクホール竪穴
+                // A. ダークネスシンクホール竪穴（半分から下は側壁がほぼ消滅し地下海へ開放）
                 // =============================================================
                 if (funnel.inShaft) {
-                    for (int y = clearTop; y > SINKHOLE_BASIN_FLOOR_Y; y--) {
-                        pos.set(wx, y, wz);
-                        if (!chunk.getBlockState(pos).isAir()) {
-                            chunk.setBlockState(pos, air, false);
-                        }
-                    }
+                    clearColumnAirDirect(sections, minSectionY, lx, lz, clearTop, SINKHOLE_BASIN_FLOOR_Y, air);
+
+                    int shaftHeight = SINKHOLE_BASIN_FLOOR_Y - ABYSS_FLOOR_Y;
 
                     for (int y = SINKHOLE_BASIN_FLOOR_Y; y >= ABYSS_FLOOR_Y; y--) {
-                        pos.set(wx, y, wz);
                         if (y <= ABYSS_FLOOR_Y + 2) {
-                            chunk.setBlockState(pos, (y == ABYSS_FLOOR_Y + 2) ? mud : tuff, false);
+                            setBlockDirect(sections, minSectionY, lx, y, lz, (y == ABYSS_FLOOR_Y + 2) ? mud : tuff);
                             continue;
                         }
 
+                        // 0.0（開口部 Y=84） -> 0.5（中間地点） -> 1.0（最深部 Y=-52）
+                        double depthRatio = Mth.clamp((double) (SINKHOLE_BASIN_FLOOR_Y - y) / shaftHeight, 0.0, 1.0);
                         double throatFactor = computeShaftThroatFactor(y);
                         double allowedRadius = funnel.effectiveMouthRadius * throatFactor;
 
+                        // 穴の内部空間
                         if (funnel.distToCenter <= allowedRadius) {
-                            chunk.setBlockState(pos, (y > SINKHOLE_WATER_LEVEL_Y) ? air : water, false);
-                        } else if (y >= SINKHOLE_BASIN_FLOOR_Y - 3 && funnel.distToCenter <= allowedRadius + 3.5) {
+                            setBlockDirect(sections, minSectionY, lx, y, lz, (y > SINKHOLE_WATER_LEVEL_Y) ? air : water);
+                            continue;
+                        }
+
+                        // 開口部の縁（リップ）装飾
+                        if (y >= SINKHOLE_BASIN_FLOOR_Y - 3 && funnel.distToCenter <= allowedRadius + 3.5) {
                             double lipMix = hash3D(wx, y, wz, worldSeed + 509L);
-                            chunk.setBlockState(pos, (lipMix > 0.0) ? seethingObsidian : cryingObsidian, false);
+                            setBlockDirect(sections, minSectionY, lx, y, lz, (lipMix > 0.0) ? seethingObsidian : cryingObsidian);
+                            continue;
+                        }
+
+                        // 上半分で壁が急速に薄くなり、半分より下ではごく薄い名残のみになる
+                        double wallThickness = (depthRatio < 0.5)
+                                ? Mth.lerp(depthRatio * 2.0, 5.0, 1.5)
+                                : Mth.lerp((depthRatio - 0.5) * 2.0, 1.5, 0.8);
+                        double distFromInnerWall = funnel.distToCenter - allowedRadius;
+
+                        if (distFromInnerWall <= wallThickness) {
+                            // 縦方向に引き伸ばしたノイズで、上半分から垂れ下がる岩柱のような名残を作る
+                            double macroErosion = hash3D(wx >> 2, y >> 3, wz >> 2, worldSeed + 811L) * 0.5 + 0.5;
+                            double microErosion = hash3D(wx >> 1, y >> 1, wz >> 1, worldSeed + 823L) * 0.5 + 0.5;
+                            double erosionScore = macroErosion * 0.75 + microErosion * 0.25;
+
+                            // 残存閾値（erosionScore <= intactThreshold の部分だけ壁が残る）
+                            // ・depthRatio = 0.0（最上部）: 0.95（95%残存）
+                            // ・depthRatio = 0.5（中間）  : 0.14（14%残存＝ほぼ崩落）
+                            // ・depthRatio = 1.0（最深部）: 0.02（2%残存＝ほぼ完全に壁なし）
+                            double intactThreshold;
+                            if (depthRatio < 0.5) {
+                                double t = depthRatio * 2.0;
+                                intactThreshold = Mth.lerp(t * t, 0.95, 0.14);
+                            } else {
+                                double t = (depthRatio - 0.5) * 2.0;
+                                intactThreshold = Mth.lerp(t, 0.14, 0.02);
+                            }
+
+                            if (erosionScore > intactThreshold) {
+                                // 壁が消滅した箇所：水面以下なら水、水面より上なら空気
+                                setBlockDirect(sections, minSectionY, lx, y, lz, (y > SINKHOLE_WATER_LEVEL_Y) ? air : water);
+                            } else {
+                                double wallMix = hash3D(wx >> 1, y >> 1, wz >> 1, worldSeed + 71L);
+                                BlockState wallBlock = (wallMix > 0.25)
+                                        ? obsidian
+                                        : ((wallMix > -0.2) ? deepslate : abyssalStone);
+                                setBlockDirect(sections, minSectionY, lx, y, lz, wallBlock);
+                            }
                         } else {
-                            double wallMix = hash3D(wx >> 1, y >> 1, wz >> 1, worldSeed + 71L);
-                            chunk.setBlockState(pos, (wallMix > 0.25) ? obsidian : ((wallMix > -0.2) ? deepslate : abyssalStone), false);
+                            // 側壁の外側（半分より下では地下海とシームレスに連通させる）
+                            double outerMix = hash3D(wx >> 2, y >> 1, wz >> 2, worldSeed + 89L);
+                            if (y <= UNDERGROUND_SEA_TOP_Y && (depthRatio >= 0.45 || outerMix < -0.15)) {
+                                setBlockDirect(sections, minSectionY, lx, y, lz, water);
+                            } else {
+                                setBlockDirect(sections, minSectionY, lx, y, lz, (outerMix > 0.35) ? abyssalStone : deepslate);
+                            }
                         }
                     }
                     continue;
@@ -241,27 +348,21 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
                 // =============================================================
                 // B. 上部地殻層（surfaceY ～ localSeaTopY + 1）＋ 地上サブバイオーム装飾
                 // =============================================================
-                for (int y = clearTop; y > surfaceY; y--) {
-                    pos.set(wx, y, wz);
-                    if (!chunk.getBlockState(pos).isAir()) {
-                        chunk.setBlockState(pos, air, false);
-                    }
-                }
+                clearColumnAirDirect(sections, minSectionY, lx, lz, clearTop, surfaceY, air);
 
                 for (int y = surfaceY; y > localSeaTopY; y--) {
-                    pos.set(wx, y, wz);
                     int depthFromTop = surfaceY - y;
 
                     if (crack.isCrack() && depthFromTop <= 2) {
-                        chunk.setBlockState(pos, (depthFromTop == 0) ? crack.blockState() : obsidian, false);
+                        setBlockDirect(sections, minSectionY, lx, y, lz, (depthFromTop == 0) ? crack.blockState() : obsidian);
                         continue;
                     }
 
                     if (funnel.funnelPriority >= 0.45) {
-                        chunk.setBlockState(pos, pickFunnelBlock(
+                        setBlockDirect(sections, minSectionY, lx, y, lz, pickFunnelBlock(
                                 funnel, wx, y, wz, depthFromTop, worldSeed,
                                 obsidian, cryingObsidian, seethingObsidian, smoothBasalt, abyssalStone, deepslate
-                        ), false);
+                        ));
                         continue;
                     }
 
@@ -269,42 +370,42 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
                     if (activeSurfaceType == BlackSeaSubBiomeHelper.SurfaceType.SPIRE_HIGHLANDS && depthFromTop <= 3) {
                         BlockState iceCap = BlackSeaSubBiomeHelper.getSpireIceCapBlock(wx, y, wz, surfaceY, worldSeed);
                         if (iceCap != null) {
-                            chunk.setBlockState(pos, iceCap, false);
+                            setBlockDirect(sections, minSectionY, lx, y, lz, iceCap);
                             continue;
                         }
                     } else if (activeSurfaceType == BlackSeaSubBiomeHelper.SurfaceType.BASIN_TERRACE) {
                         if (isBasinBowlRim) {
                             if (depthFromTop <= 2) {
-                                chunk.setBlockState(pos, (depthFromTop == 0) ? smoothBasalt : deepslate, false);
+                                setBlockDirect(sections, minSectionY, lx, y, lz, (depthFromTop == 0) ? smoothBasalt : deepslate);
                                 continue;
                             }
                         } else if (depthFromTop <= 1) {
-                            chunk.setBlockState(pos, water, false);
+                            setBlockDirect(sections, minSectionY, lx, y, lz, water);
                             continue;
                         }
                     } else if (activeSurfaceType == BlackSeaSubBiomeHelper.SurfaceType.MOLTEN_RIFT && depthFromTop == 0) {
                         BlockState moltenBlock = BlackSeaSubBiomeHelper.getMoltenRiftCrackBlock(wx, wz, worldSeed);
                         if (moltenBlock != null) {
-                            chunk.setBlockState(pos, moltenBlock, false);
+                            setBlockDirect(sections, minSectionY, lx, y, lz, moltenBlock);
                             continue;
                         }
                     }
 
                     if (winningPrism != null) {
-                        chunk.setBlockState(pos, winningPrism.sampleLayerBlock(
+                        setBlockDirect(sections, minSectionY, lx, y, lz, winningPrism.sampleLayerBlock(
                                 wx, y, wz, depthFromTop, worldSeed,
                                 obsidian, cryingObsidian, seethingObsidian,
                                 smoothBasalt, deepslate, abyssalStone,
                                 coalOre, ironOre, redstoneOre, lapisOre
-                        ), false);
+                        ));
                     } else {
                         if (depthFromTop <= 1) {
                             double n = valueNoise2D(wx * 0.14, wz * 0.14, worldSeed + 101L);
-                            chunk.setBlockState(pos, (n > 0.05) ? smoothBasalt : deepslate, false);
+                            setBlockDirect(sections, minSectionY, lx, y, lz, (n > 0.05) ? smoothBasalt : deepslate);
                         } else if (depthFromTop <= 8) {
-                            chunk.setBlockState(pos, abyssalStone, false);
+                            setBlockDirect(sections, minSectionY, lx, y, lz, abyssalStone);
                         } else {
-                            chunk.setBlockState(pos, deepslate, false);
+                            setBlockDirect(sections, minSectionY, lx, y, lz, deepslate);
                         }
                     }
                 }
@@ -312,102 +413,89 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
                 // =============================================================
                 // C. 広大な地下の海ゾーン（localSeaTopY ～ ABYSS_FLOOR_Y）＋ 地下サブバイオーム
                 // =============================================================
-                for (int y = localSeaTopY; y >= ABYSS_FLOOR_Y; y--) {
-                    pos.set(wx, y, wz);
+                int colBubbleCount = 0;
+                if (signedEdgeDist >= 8.0 && abyssSubBiome == BlackSeaSubBiomeHelper.AbyssType.STANDARD) {
+                    for (WaterBubble b : standardUndergroundCavities) {
+                        if (b.containsXZ(px, pz)) {
+                            colBubbles[colBubbleCount++] = b;
+                        }
+                    }
+                }
 
+                int pillarCount = 0;
+                if (signedEdgeDist >= 8.0 && abyssSubBiome == BlackSeaSubBiomeHelper.AbyssType.PILLAR_CAVERN) {
+                    pillarCount = collectColumnPillars(wx, wz, worldSeed, pillarX, pillarZ, pillarPhase, pillarBaseRad);
+                }
+
+                boolean prevInSmallBubble = false;
+
+                for (int y = localSeaTopY; y >= ABYSS_FLOOR_Y; y--) {
                     if (y <= ABYSS_FLOOR_Y + 2) {
-                        chunk.setBlockState(pos, (y == ABYSS_FLOOR_Y + 2) ? mud : tuff, false);
+                        setBlockDirect(sections, minSectionY, lx, y, lz, (y == ABYSS_FLOOR_Y + 2) ? mud : tuff);
                         continue;
                     }
 
                     if (signedEdgeDist < 8.0) {
                         double deepMix = hash3D(wx >> 2, y >> 1, wz >> 2, worldSeed + 89L);
-                        chunk.setBlockState(pos, (deepMix > 0.35) ? abyssalStone : deepslate, false);
+                        setBlockDirect(sections, minSectionY, lx, y, lz, (deepMix > 0.35) ? abyssalStone : deepslate);
                         continue;
                     }
 
                     switch (abyssSubBiome) {
                         case STANDARD -> {
-                            if (isInsideAnyBubble(standardUndergroundCavities, wx, y, wz)) {
-                                chunk.setBlockState(pos, water, false);
+                            if (isInsideColumnBubbles(colBubbles, colBubbleCount, px, y + 0.5, pz)) {
+                                setBlockDirect(sections, minSectionY, lx, y, lz, water);
                             } else {
                                 double deepMix = hash3D(wx >> 2, y >> 1, wz >> 2, worldSeed + 89L);
-                                chunk.setBlockState(pos, (deepMix > 0.35) ? abyssalStone : deepslate, false);
+                                setBlockDirect(sections, minSectionY, lx, y, lz, (deepMix > 0.35) ? abyssalStone : deepslate);
                             }
                         }
 
                         case SMALL_BUBBLE -> {
                             boolean inBubble = BlackSeaSubBiomeHelper.isInsideSmallBubble(wx, y, wz, worldSeed);
                             if (inBubble) {
-                                chunk.setBlockState(pos, water, false);
-                                boolean nearFloorOrWall = !BlackSeaSubBiomeHelper.isInsideSmallBubble(wx, y - 1, wz, worldSeed)
-                                        || !BlackSeaSubBiomeHelper.isInsideSmallBubble(wx + 1, y, wz, worldSeed)
-                                        || !BlackSeaSubBiomeHelper.isInsideSmallBubble(wx - 1, y, wz, worldSeed)
-                                        || !BlackSeaSubBiomeHelper.isInsideSmallBubble(wx, y, wz + 1, worldSeed)
-                                        || !BlackSeaSubBiomeHelper.isInsideSmallBubble(wx, y, wz - 1, worldSeed);
-                                if (nearFloorOrWall && hash01(hashSeed(wx, y, wz, worldSeed + 901L)) < 0.02) {
-                                    BlackSeaSubBiomeHelper.placeBioPlant(level, pos.immutable(), water, random);
-                                }
+                                setBlockDirect(sections, minSectionY, lx, y, lz, water);
                             } else {
+                                // 1マス上が水で現在が岩盤なら、y+1 が気泡の床面（隣接5方向再計算なしで高速判定）
+                                if (prevInSmallBubble && hash01(hashSeed(wx, y + 1, wz, worldSeed + 901L)) < 0.08) {
+                                    if (pendingBioPlants == null) pendingBioPlants = new ArrayList<>(16);
+                                    pendingBioPlants.add(new BlockPos(wx, y + 1, wz));
+                                }
                                 double deepMix = hash3D(wx >> 2, y >> 1, wz >> 2, worldSeed + 89L);
-                                chunk.setBlockState(pos, (deepMix > 0.35) ? abyssalStone : deepslate, false);
+                                setBlockDirect(sections, minSectionY, lx, y, lz, (deepMix > 0.35) ? abyssalStone : deepslate);
                             }
+                            prevInSmallBubble = inBubble;
                         }
 
                         case BIG_BUBBLE -> {
                             boolean inBigBubble = BlackSeaSubBiomeHelper.isInsideBigBubbleCluster(wx, y, wz, worldSeed);
                             if (inBigBubble) {
-                                chunk.setBlockState(pos, water, false);
+                                setBlockDirect(sections, minSectionY, lx, y, lz, water);
                             } else {
                                 BlockState wallCrack = BlackSeaSubBiomeHelper.getBigBubbleWallCrack(wx, y, wz, worldSeed);
                                 if (wallCrack != null) {
-                                    chunk.setBlockState(pos, wallCrack, false);
+                                    setBlockDirect(sections, minSectionY, lx, y, lz, wallCrack);
                                 } else {
                                     double deepMix = hash3D(wx >> 2, y >> 1, wz >> 2, worldSeed + 89L);
-                                    chunk.setBlockState(pos, (deepMix > 0.35) ? abyssalStone : deepslate, false);
+                                    setBlockDirect(sections, minSectionY, lx, y, lz, (deepMix > 0.35) ? abyssalStone : deepslate);
                                 }
                             }
                         }
 
                         case PILLAR_CAVERN -> {
                             boolean isCeilingOrFloor = (y >= localSeaTopY - 2) || (y <= ABYSS_FLOOR_Y + 4);
-                            boolean isPillar = BlackSeaSubBiomeHelper.isPillarColumn(wx, y, wz, worldSeed);
+                            boolean isPillar = !isCeilingOrFloor && isInsideColumnPillars(
+                                    wx, y, wz, pillarCount, pillarX, pillarZ, pillarPhase, pillarBaseRad
+                            );
                             if (!isCeilingOrFloor && !isPillar) {
-                                chunk.setBlockState(pos, water, false);
+                                setBlockDirect(sections, minSectionY, lx, y, lz, water);
                                 if (y == localSeaTopY - 3 && hash01(hashSeed(wx, y, wz, worldSeed + 907L)) < 0.03) {
-                                    BlackSeaSubBiomeHelper.placeBioPlant(level, pos.immutable(), water, random);
+                                    if (pendingBioPlants == null) pendingBioPlants = new ArrayList<>(16);
+                                    pendingBioPlants.add(new BlockPos(wx, y, wz));
                                 }
                             } else {
                                 double deepMix = hash3D(wx >> 2, y >> 1, wz >> 2, worldSeed + 131L);
-                                chunk.setBlockState(pos, (deepMix > 0.20) ? abyssalStone : deepslate, false);
-                            }
-                        }
-
-                        case TETRAPODS -> {
-                            boolean isCeilingOrFloor = (y >= localSeaTopY - 2) || (y <= ABYSS_FLOOR_Y + 4);
-                            if (isCeilingOrFloor) {
-                                double deepMix = hash3D(wx >> 2, y >> 1, wz >> 2, worldSeed + 89L);
-                                chunk.setBlockState(pos, (deepMix > 0.35) ? abyssalStone : deepslate, false);
-                            } else if (isInsideAnyBubble(standardUndergroundCavities, wx, y, wz)) {
-                                // 大型化した正四面体が壁面に食い込んで張り出すよう、壁面から10マス以内の境界ゾーンに配置
-                                boolean nearWall = (y >= localSeaTopY - 12)
-                                        || (y <= ABYSS_FLOOR_Y + 14)
-                                        || !isInsideAnyBubble(standardUndergroundCavities, wx + 10, y, wz)
-                                        || !isInsideAnyBubble(standardUndergroundCavities, wx - 10, y, wz)
-                                        || !isInsideAnyBubble(standardUndergroundCavities, wx, y, wz + 10)
-                                        || !isInsideAnyBubble(standardUndergroundCavities, wx, y, wz - 10)
-                                        || !isInsideAnyBubble(standardUndergroundCavities, wx, y + 10, wz)
-                                        || !isInsideAnyBubble(standardUndergroundCavities, wx, y - 10, wz);
-
-                                if (nearWall) {
-                                    BlockState tetraBlock = BlackSeaSubBiomeHelper.getTetrapodBlock(wx, y, wz, worldSeed);
-                                    chunk.setBlockState(pos, (tetraBlock != null) ? tetraBlock : water, false);
-                                } else {
-                                    chunk.setBlockState(pos, water, false);
-                                }
-                            } else {
-                                double deepMix = hash3D(wx >> 2, y >> 1, wz >> 2, worldSeed + 89L);
-                                chunk.setBlockState(pos, (deepMix > 0.35) ? abyssalStone : deepslate, false);
+                                setBlockDirect(sections, minSectionY, lx, y, lz, (deepMix > 0.20) ? abyssalStone : deepslate);
                             }
                         }
                     }
@@ -415,25 +503,89 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
             }
         }
 
+        if (placedAny) {
+            // セクション直接書き込み後にハイトマップを一括再構築
+            Heightmap.primeHeightmaps(chunk, EnumSet.of(
+                    Heightmap.Types.OCEAN_FLOOR_WG,
+                    Heightmap.Types.WORLD_SURFACE_WG,
+                    Heightmap.Types.MOTION_BLOCKING,
+                    Heightmap.Types.MOTION_BLOCKING_NO_LEAVES
+            ));
+        }
+
+        if (pendingBioPlants != null) {
+            for (BlockPos plantPos : pendingBioPlants) {
+                BlackSeaSubBiomeHelper.placeBioPlant(level, plantPos, water, random);
+            }
+        }
+
         if (placedAny && !loggedFirstPlacement) {
             loggedFirstPlacement = true;
-            BenthosBathos.LOGGER.info("[BenthosBathos] BlackSeaAbyssFeature (SubBiomes v3) generated at ({}, {}), sinkhole={}",
+            BenthosBathos.LOGGER.info("[BenthosBathos] BlackSeaAbyssFeature (FastSection) generated at ({}, {}), sinkhole={}",
                     startX, startZ, (basin != null) ? (basin.centerX() + "," + basin.centerZ()) : "none");
         }
 
         return placedAny;
     }
 
+    private static void setBlockDirect(LevelChunkSection[] sections, int minSectionY,
+                                       int lx, int y, int lz, BlockState state) {
+        int secIdx = (y >> 4) - minSectionY;
+        if (secIdx >= 0 && secIdx < sections.length) {
+            sections[secIdx].setBlockState(lx, y & 15, lz, state, false);
+        }
+    }
+
+    private static void clearColumnAirDirect(LevelChunkSection[] sections, int minSectionY,
+                                             int lx, int lz, int topY, int stopExclusiveY, BlockState air) {
+        int y = topY;
+        while (y > stopExclusiveY) {
+            int secY = y >> 4;
+            int secIdx = secY - minSectionY;
+            if (secIdx < 0 || secIdx >= sections.length) {
+                y = (secY << 4) - 1;
+                continue;
+            }
+            LevelChunkSection section = sections[secIdx];
+            int sectionMinY = secY << 4;
+            int batchEndY = Math.max(stopExclusiveY, sectionMinY - 1);
+
+            if (section.hasOnlyAir()) {
+                y = batchEndY;
+                continue;
+            }
+
+            for (; y > batchEndY; y--) {
+                if (!section.getBlockState(lx, y & 15, lz).isAir()) {
+                    section.setBlockState(lx, y & 15, lz, air, false);
+                }
+            }
+        }
+    }
+
+    private static double sampleBilinearGrid(double[] grid25, int lx, int lz) {
+        int gx = Math.min(3, lx >> 2);
+        int gz = Math.min(3, lz >> 2);
+        double tx = (lx - (gx << 2)) * 0.25;
+        double tz = (lz - (gz << 2)) * 0.25;
+
+        int i00 = gx * 5 + gz;
+        double v00 = grid25[i00];
+        double v10 = grid25[i00 + 5];
+        double v01 = grid25[i00 + 1];
+        double v11 = grid25[i00 + 6];
+
+        return Mth.lerp(tz, Mth.lerp(tx, v00, v10), Mth.lerp(tx, v01, v11));
+    }
+
     // =========================================================================
     // 段階 1: 高台ベース地形高度の生成（BASE_SURFACE_Y = 124.0）
     // =========================================================================
 
-    private double evaluateBaseTerrainHeight(WorldGenLevel level, ChunkGenerator generator,
-                                             RandomState randomState, int wx, int wz,
-                                             double signedEdgeDist, long seed) {
-        int vanillaHeight = generator.getBaseHeight(wx, wz, Heightmap.Types.OCEAN_FLOOR_WG, level, randomState);
+    private static double evaluateBaseTerrainHeightFast(int wx, int wz, double signedEdgeDist,
+                                                        double cachedVanillaY, long seed) {
         if (signedEdgeDist <= -OUTER_BLEND_DIST) {
-            return vanillaHeight;
+            return cachedVanillaY;
         }
 
         double n1 = valueNoise2D(wx * 0.016, wz * 0.016, seed + 211L) * 7.5;
@@ -449,7 +601,7 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
                 0.0, 1.0
         );
         double smoothAlpha = blendT * blendT * (3.0 - 2.0 * blendT);
-        return Mth.lerp(smoothAlpha, vanillaHeight, baseY);
+        return Mth.lerp(smoothAlpha, cachedVanillaY, baseY);
     }
 
     // =========================================================================
@@ -473,12 +625,13 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
 
         double dx = wx - basin.centerX();
         double dz = wz - basin.centerZ();
-        double dist = Math.hypot(dx, dz);
+        double distSq = dx * dx + dz * dz;
 
-        if (dist >= SINKHOLE_FUNNEL_RADIUS) {
-            return new SinkholeFunnelState(baseTerrainY, 0.0, false, 0.0, dist, 0.0);
+        if (distSq >= SINKHOLE_FUNNEL_RADIUS * SINKHOLE_FUNNEL_RADIUS) {
+            return new SinkholeFunnelState(baseTerrainY, 0.0, false, 0.0, Math.sqrt(distSq), 0.0);
         }
 
+        double dist = Math.sqrt(distSq);
         double angle = Math.atan2(dz, dx);
         double spikeRay = computePureSpikeFactor(angle, basin.seed());
         double spikeOffset = -1.5 + spikeRay * 16.0;
@@ -634,16 +787,19 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
             System.arraycopy(tempEnds, 0, this.layerEndDepths, 0, count);
         }
 
+        boolean intersectsChunk(double cMinX, double cMaxX, double cMinZ, double cMaxZ) {
+            return maxX >= cMinX && minX <= cMaxX && maxZ >= cMinZ && minZ <= cMaxZ && invDet != 0.0;
+        }
+
         boolean contains(double px, double pz) {
-            if (px < minX || px > maxX || pz < minZ || pz > maxZ || invDet == 0.0) {
+            if (px < minX || px > maxX || pz < minZ || pz > maxZ) {
                 return false;
             }
             double w1 = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) * invDet;
             if (w1 < 0.0) return false;
             double w2 = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) * invDet;
             if (w2 < 0.0) return false;
-            double w3 = 1.0 - w1 - w2;
-            return w3 >= 0.0;
+            return (1.0 - w1 - w2) >= 0.0;
         }
 
         boolean isRim(double px, double pz, double borderBlocks) {
@@ -782,18 +938,25 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
         }
     }
 
-    private List<EquilateralPrism> collectEquilateralPrisms(WorldGenLevel level, ChunkGenerator generator,
-                                                            RandomState randomState, Climate.Sampler sampler,
-                                                            int startX, int startZ,
-                                                            @Nullable BlackSeaCircleHelper.SinkholeOrigin basin,
-                                                            boolean forceActive, long seed) {
+    private EquilateralPrism[] collectEquilateralPrisms(WorldGenLevel level, ChunkGenerator generator,
+                                                        RandomState randomState, Climate.Sampler sampler,
+                                                        int startX, int startZ,
+                                                        double[] edgeDistGrid, double[] vanillaHeightGrid,
+                                                        boolean hasVanillaCache,
+                                                        @Nullable BlackSeaCircleHelper.SinkholeOrigin basin,
+                                                        boolean forceActive, long seed) {
         int searchPad = (int) Math.ceil(MAX_PRISM_RADIUS + 4.0);
         int cMinX = Mth.floor((startX - searchPad) / PRISM_SCATTER_CELL);
         int cMaxX = Mth.floor((startX + 16 + searchPad) / PRISM_SCATTER_CELL);
         int cMinZ = Mth.floor((startZ - searchPad) / PRISM_SCATTER_CELL);
         int cMaxZ = Mth.floor((startZ + 16 + searchPad) / PRISM_SCATTER_CELL);
 
-        List<EquilateralPrism> list = new ArrayList<>(36);
+        double chunkMinX = startX;
+        double chunkMaxX = startX + 16.0;
+        double chunkMinZ = startZ;
+        double chunkMaxZ = startZ + 16.0;
+
+        List<EquilateralPrism> list = new ArrayList<>(16);
 
         for (int cx = cMinX; cx <= cMaxX; cx++) {
             for (int cz = cMinZ; cz <= cMaxZ; cz++) {
@@ -803,7 +966,22 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
                     double centerX = (cx + 0.5 + hash2D(cx, cz, pSeed + 11L) * 0.48) * PRISM_SCATTER_CELL;
                     double centerZ = (cz + 0.5 + hash2D(cx, cz, pSeed + 17L) * 0.48) * PRISM_SCATTER_CELL;
 
-                    double edgeDist = BlackSeaCircleHelper.getSignedDistanceFromEdge(centerX, centerZ, seed, sampler);
+                    double sizeRoll = hash2D(cx, cz, pSeed + 23L) * 0.5 + 0.5;
+                    double spreadSize = Math.pow(sizeRoll, 1.2);
+                    double rawRadius = Mth.lerp(spreadSize, MIN_PRISM_RADIUS, MAX_PRISM_RADIUS);
+
+                    // チャンクに絶対に届かないプリズムを先に除外
+                    if (centerX + rawRadius < chunkMinX || centerX - rawRadius > chunkMaxX
+                            || centerZ + rawRadius < chunkMinZ || centerZ - rawRadius > chunkMaxZ) {
+                        continue;
+                    }
+
+                    int relLx = Mth.clamp(Mth.floor(centerX) - startX, 0, 15);
+                    int relLz = Mth.clamp(Mth.floor(centerZ) - startZ, 0, 15);
+                    double edgeDist = (centerX >= chunkMinX && centerX < chunkMaxX && centerZ >= chunkMinZ && centerZ < chunkMaxZ)
+                            ? sampleBilinearGrid(edgeDistGrid, relLx, relLz)
+                            : BlackSeaCircleHelper.getSignedDistanceFromEdge(centerX, centerZ, seed, sampler);
+
                     if (forceActive && edgeDist < 48.0) {
                         edgeDist = 48.0;
                     }
@@ -811,9 +989,21 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
                         continue;
                     }
 
-                    double baseH = evaluateBaseTerrainHeight(
-                            level, generator, randomState,
-                            Mth.floor(centerX), Mth.floor(centerZ), edgeDist, seed
+                    double vanillaY = SEA_LEVEL;
+                    if (edgeDist < INNER_BLEND_DIST) {
+                        if (hasVanillaCache && centerX >= chunkMinX && centerX < chunkMaxX
+                                && centerZ >= chunkMinZ && centerZ < chunkMaxZ) {
+                            vanillaY = sampleBilinearGrid(vanillaHeightGrid, relLx, relLz);
+                        } else {
+                            vanillaY = generator.getBaseHeight(
+                                    Mth.floor(centerX), Mth.floor(centerZ),
+                                    Heightmap.Types.OCEAN_FLOOR_WG, level, randomState
+                            );
+                        }
+                    }
+
+                    double baseH = evaluateBaseTerrainHeightFast(
+                            Mth.floor(centerX), Mth.floor(centerZ), edgeDist, vanillaY, seed
                     );
                     SinkholeFunnelState funnelAtCenter = evaluateSinkholeFunnel(centerX, centerZ, baseH, basin);
 
@@ -834,11 +1024,7 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
                             0.35, 1.0
                     );
                     double sinkholeAtten = 1.0 - funnelAtCenter.funnelPriority;
-
-                    double sizeRoll = hash2D(cx, cz, pSeed + 23L) * 0.5 + 0.5;
-                    double spreadSize = Math.pow(sizeRoll, 1.2);
-                    double radius = Mth.lerp(spreadSize, MIN_PRISM_RADIUS, MAX_PRISM_RADIUS)
-                            * Mth.lerp(sinkholeAtten, 0.55, 1.0);
+                    double radius = rawRadius * Mth.lerp(sinkholeAtten, 0.55, 1.0);
 
                     double liftRoll = hash2D(cx, cz, pSeed + 29L) * 0.5 + 0.5;
                     double prismLift = (4.0 + liftRoll * 14.0) * edgeScale * sinkholeAtten;
@@ -875,20 +1061,23 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
                     }
 
                     long layerSeed = ((long) cx * 918273L) ^ ((long) cz * 372619L) ^ pSeed;
-                    list.add(new EquilateralPrism(
+                    EquilateralPrism prism = new EquilateralPrism(
                             centerX, centerZ, radius, rotation,
                             funnelAtCenter.surfaceY + prismLift, gradX, gradZ,
                             prismType, surfaceType, layerSeed
-                    ));
+                    );
+                    if (prism.intersectsChunk(chunkMinX, chunkMaxX, chunkMinZ, chunkMaxZ)) {
+                        list.add(prism);
+                    }
                 }
             }
         }
 
-        return list;
+        return list.toArray(new EquilateralPrism[0]);
     }
 
     // =========================================================================
-    // 補助計算（竪穴のすぼみ・スパイク亀裂・通常地下空洞・ノイズ）
+    // 補助計算（竪穴のすぼみ・スパイク亀裂・通常地下空洞・石柱・ノイズ）
     // =========================================================================
 
     private static double computeShaftThroatFactor(int y) {
@@ -904,22 +1093,45 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
         return Math.pow(combined, 1.8);
     }
 
-    private record WaterBubble(double cx, double cy, double cz, double rx, double ry, double rz) {
+    private static final class WaterBubble {
+        final double cx, cy, cz;
+        final double rx, ry, rz;
+        final double invRx, invRy, invRz;
+
+        WaterBubble(double cx, double cy, double cz, double rx, double ry, double rz) {
+            this.cx = cx;
+            this.cy = cy;
+            this.cz = cz;
+            this.rx = rx;
+            this.ry = ry;
+            this.rz = rz;
+            this.invRx = 1.0 / rx;
+            this.invRy = 1.0 / ry;
+            this.invRz = 1.0 / rz;
+        }
+
+        boolean containsXZ(double x, double z) {
+            double dx = (x - cx) * invRx;
+            double dz = (z - cz) * invRz;
+            return (dx * dx + dz * dz) <= 1.0;
+        }
+
         boolean contains(double x, double y, double z) {
-            double dx = (x - cx) / rx;
-            double dy = (y - cy) / ry;
-            double dz = (z - cz) / rz;
+            double dx = (x - cx) * invRx;
+            double dy = (y - cy) * invRy;
+            double dz = (z - cz) * invRz;
             return (dx * dx + dy * dy + dz * dz) <= 1.0;
         }
     }
 
-    /**
-     * 基本地形（STANDARD）のバブル状空洞：密度を少し上げ、35%の確率でサイズ2倍に拡大
-     */
-    private static List<WaterBubble> collectUndergroundSeaCavities(int startX, int startZ, long seed) {
-        List<WaterBubble> list = new ArrayList<>(36);
+    private static WaterBubble[] collectUndergroundSeaCavities(int startX, int startZ, long seed) {
+        List<WaterBubble> list = new ArrayList<>(24);
 
-        // 2倍サイズの大型バブル（最大半径約72）もチャンク境界で途切れないようサーチパディングを広めに確保
+        double chunkMinX = startX;
+        double chunkMaxX = startX + 16.0;
+        double chunkMinZ = startZ;
+        double chunkMaxZ = startZ + 16.0;
+
         int cMinX = Math.floorDiv(startX - 76, CHAMBER_GRID_XZ);
         int cMaxX = Math.floorDiv(startX + 92, CHAMBER_GRID_XZ);
         int cMinZ = Math.floorDiv(startZ - 76, CHAMBER_GRID_XZ);
@@ -930,7 +1142,6 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
         for (int gx = cMinX; gx <= cMaxX; gx++) {
             for (int gy = cMinY; gy <= cMaxY; gy++) {
                 for (int gz = cMinZ; gz <= cMaxZ; gz++) {
-                    // 密度アップ（0.08 → -0.06）
                     if (hash3D(gx, gy, gz, seed + 601L) < -0.06) {
                         continue;
                     }
@@ -938,12 +1149,16 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
                     double cy = (gy + 0.5 + hash3D(gx, gy, gz, seed + 613L) * 0.25) * CHAMBER_GRID_Y;
                     double cz = (gz + 0.5 + hash3D(gx, gy, gz, seed + 617L) * 0.35) * CHAMBER_GRID_XZ;
 
-                    // 35%の確率で泡のサイズが2倍になる
                     double sizeMult = (hash01(hashSeed(gx, gy, gz, seed + 653L)) < 0.35) ? 2.0 : 1.0;
                     double rx = (22.0 + (hash3D(gx, gy, gz, seed + 619L) * 0.5 + 0.5) * 14.0) * sizeMult;
                     double ry = (15.0 + (hash3D(gx, gy, gz, seed + 631L) * 0.5 + 0.5) * 10.0) * sizeMult;
                     double rz = (22.0 + (hash3D(gx, gy, gz, seed + 641L) * 0.5 + 0.5) * 14.0) * sizeMult;
-                    list.add(new WaterBubble(cx, cy, cz, rx, ry, rz));
+
+                    if (cx + rx >= chunkMinX && cx - rx <= chunkMaxX
+                            && cz + rz >= chunkMinZ && cz - rz <= chunkMaxZ
+                            && cy + ry >= ABYSS_FLOOR_Y && cy - ry <= UNDERGROUND_SEA_TOP_Y) {
+                        list.add(new WaterBubble(cx, cy, cz, rx, ry, rz));
+                    }
                 }
             }
         }
@@ -958,7 +1173,6 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
         for (int gx = bMinX; gx <= bMaxX; gx++) {
             for (int gy = bMinY; gy <= bMaxY; gy++) {
                 for (int gz = bMinZ; gz <= bMaxZ; gz++) {
-                    // 密度アップ（0.22 → 0.06）
                     if (hash3D(gx, gy, gz, seed + 701L) < 0.06) {
                         continue;
                     }
@@ -966,25 +1180,76 @@ public class BlackSeaAbyssFeature extends Feature<NoneFeatureConfiguration> {
                     double cy = (gy + 0.5 + hash3D(gx, gy, gz, seed + 719L) * 0.25) * BUBBLE_GRID_Y;
                     double cz = (gz + 0.5 + hash3D(gx, gy, gz, seed + 727L) * 0.35) * BUBBLE_GRID_XZ;
 
-                    // 35%の確率で泡のサイズが2倍になる
                     double sizeMult = (hash01(hashSeed(gx, gy, gz, seed + 757L)) < 0.35) ? 2.0 : 1.0;
                     double rx = (12.0 + (hash3D(gx, gy, gz, seed + 733L) * 0.5 + 0.5) * 8.0) * sizeMult;
                     double ry = (9.0 + (hash3D(gx, gy, gz, seed + 739L) * 0.5 + 0.5) * 7.0) * sizeMult;
                     double rz = (12.0 + (hash3D(gx, gy, gz, seed + 743L) * 0.5 + 0.5) * 8.0) * sizeMult;
-                    list.add(new WaterBubble(cx, cy, cz, rx, ry, rz));
+
+                    if (cx + rx >= chunkMinX && cx - rx <= chunkMaxX
+                            && cz + rz >= chunkMinZ && cz - rz <= chunkMaxZ
+                            && cy + ry >= ABYSS_FLOOR_Y && cy - ry <= UNDERGROUND_SEA_TOP_Y) {
+                        list.add(new WaterBubble(cx, cy, cz, rx, ry, rz));
+                    }
                 }
             }
         }
 
-        return list;
+        return list.toArray(new WaterBubble[0]);
     }
 
-    private static boolean isInsideAnyBubble(List<WaterBubble> bubbles, int wx, int y, int wz) {
-        double px = wx + 0.5;
-        double py = y + 0.5;
-        double pz = wz + 0.5;
-        for (WaterBubble b : bubbles) {
-            if (b.contains(px, py, pz)) {
+    private static boolean isInsideColumnBubbles(WaterBubble[] bubbles, int count, double px, double py, double pz) {
+        for (int i = 0; i < count; i++) {
+            if (bubbles[i].contains(px, py, pz)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int collectColumnPillars(int wx, int wz, long seed,
+                                            double[] outPx, double[] outPz,
+                                            double[] outPhase, double[] outBaseRad) {
+        final int cell = 10;
+        final double maxRadius = 3.05;
+        final double maxRadiusSq = maxRadius * maxRadius;
+        int cx = Math.floorDiv(wx, cell);
+        int cz = Math.floorDiv(wz, cell);
+        long pillarSeed = seed ^ 0x50494C4CL;
+        int count = 0;
+
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                int gx = cx + dx;
+                int gz = cz + dz;
+                long h = (pillarSeed ^ (gx * 374761393L) ^ (19 * 668265263L) ^ (gz * 2147483647L));
+                h = (h ^ (h >>> 13)) * 1274126177L;
+                h = h ^ (h >>> 16);
+
+                if (Math.floorMod(h, 100) >= 45) continue;
+
+                double px = (gx + 0.25 + 0.5 * ((h & 0xFFL) / 255.0)) * cell;
+                double pz = (gz + 0.25 + 0.5 * (((h >>> 8) & 0xFFL) / 255.0)) * cell;
+                double distSq = (wx - px) * (wx - px) + (wz - pz) * (wz - pz);
+                if (distSq > maxRadiusSq) continue;
+
+                outPx[count] = px;
+                outPz[count] = pz;
+                outPhase[count] = (((h >>> 16) & 0xFFL) / 255.0) * 20.0;
+                outBaseRad[count] = 1.1 + 0.6 * (((h >>> 24) & 0xFFL) / 255.0);
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static boolean isInsideColumnPillars(int wx, int wy, int wz, int count,
+                                                 double[] pillarX, double[] pillarZ,
+                                                 double[] pillarPhase, double[] pillarBaseRad) {
+        for (int i = 0; i < count; i++) {
+            double distSq = (wx - pillarX[i]) * (wx - pillarX[i]) + (wz - pillarZ[i]) * (wz - pillarZ[i]);
+            double wave = Math.sin((wy + pillarPhase[i]) * 0.14);
+            double radius = pillarBaseRad[i] + 1.35 * Math.abs(wave);
+            if (distSq <= radius * radius) {
                 return true;
             }
         }

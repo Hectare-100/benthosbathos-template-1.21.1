@@ -95,8 +95,7 @@ public class StaberHandler {
 
         // 2. 『満ちる血潮』効果中の特殊制御
         if (serverPlayer.hasEffect(ModEffects.SWELLING_BLOOD_TIDE)) {
-            // 持ち物固定はサバイバルモードでのみ発動
-            if (serverPlayer.gameMode.getGameModeForPlayer() == GameType.SURVIVAL) {
+            if (serverPlayer.gameMode.getGameModeForPlayer() == net.minecraft.world.level.GameType.SURVIVAL) {
                 enforceStaberOnlyLock(serverPlayer);
             }
             tickHostileRadarSound(serverPlayer, level);
@@ -330,34 +329,51 @@ public class StaberHandler {
     }
 
     /**
-     * 『満ちる血潮』中の強制武器ロック（サバイバル限定）：
-     * インベントリ内のステイバーを探し、クライアントへ選択スロット同期パケットを送って固定する
+     * 『満ちる血潮』中の強制武器ロック（サバイバル専用）：
+     * オフハンド使用を禁止し、インベントリ・オフハンド内のステイバーを必ずメインハンドに保持させる
      */
     private static void enforceStaberOnlyLock(ServerPlayer player) {
         Inventory inv = player.getInventory();
+        boolean changed = false;
 
-        // オフハンドにアイテムがある場合はメインインベントリへ退避させる
-        ItemStack offhand = player.getOffhandItem();
-        if (!offhand.isEmpty() && !(offhand.getItem() instanceof StaberItem)) {
-            if (inv.add(offhand.copy())) {
-                inv.offhand.set(0, ItemStack.EMPTY);
-                player.inventoryMenu.broadcastFullState();
-            }
+        // 1. オフハンドにステイバーが入っている場合は、現在の選択スロットと安全に入れ替える
+        ItemStack offhand = inv.offhand.get(0);
+        if (offhand.getItem() instanceof StaberItem) {
+            ItemStack currentMain = inv.getItem(inv.selected);
+            inv.setItem(inv.selected, offhand);
+            inv.offhand.set(0, currentMain);
+            changed = true;
         }
 
-        // 1. ホットバー（0〜8）にステイバーがある場合
+        // 2. オフハンドに他のアイテムがある場合はメインインベントリへ退避（満杯なら足元へドロップし消失を防ぐ）
+        offhand = inv.offhand.get(0);
+        if (!offhand.isEmpty()) {
+            ItemStack toMove = offhand.copy();
+            inv.offhand.set(0, ItemStack.EMPTY);
+            if (!inv.add(toMove) && !toMove.isEmpty()) {
+                player.drop(toMove, false);
+            }
+            changed = true;
+        }
+
+        // 3. すでにメインハンドにステイバーを持っていれば同期して終了
+        if (player.getMainHandItem().getItem() instanceof StaberItem) {
+            if (changed) {
+                player.inventoryMenu.broadcastFullState();
+            }
+            return;
+        }
+
+        // 4. ホットバー（0〜8）にステイバーがあれば選択スロットを強制移動
         for (int i = 0; i < 9; i++) {
             if (inv.getItem(i).getItem() instanceof StaberItem) {
-                if (inv.selected != i) {
-                    inv.selected = i;
-                    // クライアント側の選択スロットも強制変更するパケットを送信
-                    player.connection.send(new ClientboundSetCarriedItemPacket(i));
-                }
+                inv.selected = i;
+                player.inventoryMenu.broadcastFullState();
                 return;
             }
         }
 
-        // 2. バックパック（9〜35）にある場合は現在のホットバーと入れ替えて手に持たせる
+        // 5. バックパック（9〜35）にある場合は現在のホットバーと入れ替えて手に持たせる
         for (int i = 9; i < 36; i++) {
             ItemStack staberStack = inv.getItem(i);
             if (staberStack.getItem() instanceof StaberItem) {
@@ -366,9 +382,12 @@ public class StaberHandler {
                 inv.setItem(currentSlot, staberStack);
                 inv.setItem(i, displaced);
                 player.inventoryMenu.broadcastFullState();
-                player.connection.send(new ClientboundSetCarriedItemPacket(currentSlot));
                 return;
             }
+        }
+
+        if (changed) {
+            player.inventoryMenu.broadcastFullState();
         }
     }
 

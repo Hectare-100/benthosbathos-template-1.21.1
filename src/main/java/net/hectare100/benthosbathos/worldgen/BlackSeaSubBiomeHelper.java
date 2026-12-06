@@ -15,7 +15,7 @@ public final class BlackSeaSubBiomeHelper {
     private BlackSeaSubBiomeHelper() {}
 
     // =========================================================================
-    // 1. 地上サブバイオーム定義（通常 + 3種 / 互いの間に必ず通常地帯を挟む）
+    // 1. 地上サブバイオーム定義
     // =========================================================================
     public enum SurfaceType {
         STANDARD,         // 通常地帯（緩衝帯兼メイン地形）
@@ -25,20 +25,15 @@ public final class BlackSeaSubBiomeHelper {
     }
 
     // =========================================================================
-    // 2. 地下サブバイオーム定義（通常 + 4種 / マクロセル独立配置で相互非干渉）
+    // 2. 地下サブバイオーム定義（四面体は黒海限定の独立構造物へ移行）
     // =========================================================================
     public enum AbyssType {
         STANDARD,      // 通常空洞
-        SMALL_BUBBLE,  // 1. スモールバブル（半径4〜9の小型連結泡 ＋ 密度半減・高侵食バイオプラント）
-        BIG_BUBBLE,    // 2. ビッグバブル（半径32級の巨大泡5個連結 ＋ 壁面の黒曜石亀裂）
-        PILLAR_CAVERN, // 3. 柱状地帯（無数の鍾乳石柱 ＋ 天井付近に少数のバイオプラント）
-        TETRAPODS      // 4. テトラポッズ（1辺8〜16マスの大型正四面体が壁沿いに群生・なめらかな深層岩ベース）
+        SMALL_BUBBLE,  // 1. スモールバブル（半径4〜9の小型連結泡 ＋ バイオプラント）
+        BIG_BUBBLE,    // 2. ビッグバブル（円柱ドーム＋開口部バイアス付き巨大泡連結 ＋ 壁面の黒曜石亀裂）
+        PILLAR_CAVERN  // 3. 柱状地帯（無数の鍾乳石柱 ＋ 天井付近に少数のバイオプラント）
     }
 
-    /**
-     * 地上サブバイオーム判定
-     * 144x144マスのマクロセル内に最大1つだけ特殊エリアを配置し、外周に必ずSTANDARD緩衝帯を確保する
-     */
     public static SurfaceType getSurfaceType(int wx, int wz, double distFromSinkhole, long seed) {
         final int macroCell = 144;
         int gx = Math.floorDiv(wx, macroCell);
@@ -47,7 +42,6 @@ public final class BlackSeaSubBiomeHelper {
         long h = hash3(gx, 11, gz, seed ^ 0x53555246L);
         int roll = (int) Math.floorMod(h, 100);
 
-        // 約52%のセルは完全に通常地帯（STANDARD）
         if (roll < 52) {
             return SurfaceType.STANDARD;
         }
@@ -84,10 +78,6 @@ public final class BlackSeaSubBiomeHelper {
         return candidate;
     }
 
-    /**
-     * 地下サブバイオーム判定
-     * 176x176マスのマクロセル内に独立配置し、サブバイオーム同士の浸食・巨大泡への混入を防止する
-     */
     public static AbyssType getAbyssType(int wx, int wz, long seed) {
         final int macroCell = 176;
         int gx = Math.floorDiv(wx, macroCell);
@@ -96,7 +86,8 @@ public final class BlackSeaSubBiomeHelper {
         long h = hash3(gx, 29, gz, seed ^ 0x41425953L);
         int roll = (int) Math.floorMod(h, 100);
 
-        if (roll < 36) {
+        // 約40%は通常空洞（STANDARD）
+        if (roll < 40) {
             return AbyssType.STANDARD;
         }
 
@@ -105,17 +96,14 @@ public final class BlackSeaSubBiomeHelper {
 
         AbyssType candidate;
         double maxRadius;
-        if (roll < 52) {
+        if (roll < 60) {
             candidate = AbyssType.SMALL_BUBBLE;
             maxRadius = 56.0;
-        } else if (roll < 68) {
+        } else if (roll < 80) {
             candidate = AbyssType.BIG_BUBBLE;
             maxRadius = 64.0;
-        } else if (roll < 84) {
-            candidate = AbyssType.PILLAR_CAVERN;
-            maxRadius = 56.0;
         } else {
-            candidate = AbyssType.TETRAPODS;
+            candidate = AbyssType.PILLAR_CAVERN;
             maxRadius = 56.0;
         }
 
@@ -165,9 +153,6 @@ public final class BlackSeaSubBiomeHelper {
     // 地下サブバイオーム用：構造・ギミック生成ロジック
     // =========================================================================
 
-    /**
-     * 1. スモールバブル：半径 4.0〜9.0 の小気泡が密に連なる空洞判定
-     */
     public static boolean isInsideSmallBubble(int wx, int wy, int wz, long seed) {
         int cellSize = 13;
         int cx = Math.floorDiv(wx, cellSize);
@@ -199,10 +184,13 @@ public final class BlackSeaSubBiomeHelper {
     }
 
     /**
-     * 2. ビッグバブル：マクロセル中心に半径32マス級の巨大泡が5個重なり合う大広間判定
+     * 2. ビッグバブル：円柱ドーム（半径64）の表面へバブルを偏らせて開口部を確実に作る
      */
     public static boolean isInsideBigBubbleCluster(int wx, int wy, int wz, long seed) {
         final int macroCell = 176;
+        final double cylinderRadius = 64.0;
+        final double cylinderTopY = 72.0;
+
         int gx = Math.floorDiv(wx, macroCell);
         int gz = Math.floorDiv(wz, macroCell);
 
@@ -211,16 +199,35 @@ public final class BlackSeaSubBiomeHelper {
         double anchorZ = (gz + 0.35 + 0.30 * unitFloat(h, 8)) * macroCell;
         double anchorY = 6.0 + 14.0 * unitFloat(h, 16);
 
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 6; i++) {
             long bh = hash3(gx * 7 + i, i * 13, gz * 7 - i, seed ^ 0x42494742L);
-            double ox = (unitFloat(bh, 0) - 0.5) * 38.0;
-            double oy = (unitFloat(bh, 8) - 0.5) * 24.0;
-            double oz = (unitFloat(bh, 16) - 0.5) * 38.0;
-            double radius = 28.0 + 6.0 * unitFloat(bh, 24);
+            double radius = 26.0 + 7.0 * unitFloat(bh, 24);
+            double bx, by, bz;
 
-            double ddx = wx - (anchorX + ox);
-            double ddy = wy - (anchorY + oy);
-            double ddz = wz - (anchorZ + oz);
+            if (i < 3) {
+                // 3個：円柱の外周側面（半径64）付近へ偏らせ、横穴開口部を確実に貫通させる
+                double angle = (i * (Math.PI * 2.0 / 3.0)) + (unitFloat(bh, 0) - 0.5) * 1.1;
+                double rimDist = cylinderRadius - radius * (0.35 + 0.35 * unitFloat(bh, 8));
+                bx = anchorX + Math.cos(angle) * rimDist;
+                bz = anchorZ + Math.sin(angle) * rimDist;
+                by = anchorY + (unitFloat(bh, 16) - 0.5) * 26.0;
+            } else if (i == 3) {
+                // 1個：円柱の上面（天井 Y=72）付近へ偏らせ、天窓状の開口部を作る
+                double angle = unitFloat(bh, 0) * Math.PI * 2.0;
+                double dist = unitFloat(bh, 8) * 24.0;
+                bx = anchorX + Math.cos(angle) * dist;
+                bz = anchorZ + Math.sin(angle) * dist;
+                by = cylinderTopY - radius * (0.32 + 0.25 * unitFloat(bh, 16));
+            } else {
+                // 2個：円柱の内部空間に配置し、開口部から繋がる巨大な中央広間を形成する
+                bx = anchorX + (unitFloat(bh, 0) - 0.5) * 32.0;
+                by = anchorY + (unitFloat(bh, 8) - 0.5) * 22.0;
+                bz = anchorZ + (unitFloat(bh, 16) - 0.5) * 32.0;
+            }
+
+            double ddx = wx - bx;
+            double ddy = wy - by;
+            double ddz = wz - bz;
             if (ddx * ddx + ddy * ddy + ddz * ddz <= radius * radius) {
                 return true;
             }
@@ -240,9 +247,6 @@ public final class BlackSeaSubBiomeHelper {
         return null;
     }
 
-    /**
-     * 3. 柱状地帯：無数の鍾乳石状の石柱判定
-     */
     public static boolean isPillarColumn(int wx, int wy, int wz, long seed) {
         int cell = 10;
         int cx = Math.floorDiv(wx, cell);
@@ -270,85 +274,6 @@ public final class BlackSeaSubBiomeHelper {
         return false;
     }
 
-    /**
-     * 4. テトラポッズ：1辺 8〜16 マスの大型正四面体（なめらかな深層岩ベース・ベントス鉱石量は維持）
-     */
-    public static BlockState getTetrapodBlock(int wx, int wy, int wz, long seed) {
-        int grid = 18;
-        int cx = Math.floorDiv(wx, grid);
-        int cy = Math.floorDiv(wy, grid);
-        int cz = Math.floorDiv(wz, grid);
-
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dy = -1; dy <= 1; dy++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    int gx = cx + dx;
-                    int gy = cy + dy;
-                    int gz = cz + dz;
-                    long h = hash3(gx, gy, gz, seed ^ 0x54455452L);
-
-                    // 大型化した分、過密になりすぎないよう配置率を調整（約45%）
-                    if (Math.floorMod(h, 100) >= 45) continue;
-
-                    double centerX = (gx + 0.2 + 0.6 * unitFloat(h, 0)) * grid;
-                    double centerY = (gy + 0.2 + 0.6 * unitFloat(h, 8)) * grid;
-                    double centerZ = (gz + 0.2 + 0.6 * unitFloat(h, 16)) * grid;
-
-                    // 1辺 8〜16 マス（外接球半径 R = 4.90〜9.80）
-                    double edgeLength = 8.0 + 8.0 * unitFloat(h, 24);
-                    double radius = edgeLength * 0.6123724;
-
-                    double yaw = unitFloat(h, 32) * Math.PI * 2.0;
-                    double pitch = (unitFloat(h, 40) - 0.5) * Math.PI;
-
-                    double relX = wx + 0.5 - centerX;
-                    double relY = wy + 0.5 - centerY;
-                    double relZ = wz + 0.5 - centerZ;
-
-                    if (isPointInsideRegularTetrahedron(relX, relY, relZ, radius, yaw, pitch)) {
-                        // ベントス鉱石の発生率・コアサイズは変更せず維持
-                        boolean hasOreCore = (Math.floorMod(h >>> 8, 100) < 12);
-                        if (hasOreCore) {
-                            double coreRadius = 0.85 + 0.65 * unitFloat(h, 48);
-                            if (relX * relX + relY * relY + relZ * relZ <= coreRadius * coreRadius) {
-                                return ModBlocks.BENTHOS_CRYSTAL_ORE.get().defaultBlockState();
-                            }
-                        }
-                        // なめらかな深層岩（POLISHED_DEEPSLATE）をベースにしつつ一部深層岩を混ぜる
-                        return (Math.floorMod(h, 5) == 0)
-                                ? Blocks.DEEPSLATE.defaultBlockState()
-                                : Blocks.POLISHED_DEEPSLATE.defaultBlockState();
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    private static boolean isPointInsideRegularTetrahedron(double x, double y, double z,
-                                                           double r, double yaw, double pitch) {
-        double cosY = Math.cos(yaw), sinY = Math.sin(yaw);
-        double x1 = x * cosY - z * sinY;
-        double z1 = x * sinY + z * cosY;
-
-        double cosP = Math.cos(pitch), sinP = Math.sin(pitch);
-        double y2 = y * cosP - z1 * sinP;
-        double z2 = y * sinP + z1 * cosP;
-
-        double inRadius = r / 3.0;
-        final double invSqrt3 = 0.57735026919;
-
-        double d1 = ( x1 + y2 + z2) * invSqrt3;
-        double d2 = ( x1 - y2 - z2) * invSqrt3;
-        double d3 = (-x1 + y2 - z2) * invSqrt3;
-        double d4 = (-x1 - y2 + z2) * invSqrt3;
-
-        return d1 <= inRadius && d2 <= inRadius && d3 <= inRadius && d4 <= inRadius;
-    }
-
-    /**
-     * バイオプラント生成（侵食率アップ版：周囲半径 3〜4 マス・高密度張り付き）
-     */
     public static void placeBioPlant(WorldGenLevel level, BlockPos corePos, BlockState fillFluid, RandomSource random) {
         level.setBlock(corePos, ModBlocks.ABYSS_LAMP.get().defaultBlockState(), 2);
         if (random.nextFloat() < 0.65F) {

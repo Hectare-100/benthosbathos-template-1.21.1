@@ -1,5 +1,6 @@
 package net.hectare100.benthosbathos.registry;
 
+import net.hectare100.benthosbathos.worldgen.WaterPocketCleanupFeature;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
@@ -7,6 +8,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.bus.api.IEventBus;
@@ -34,6 +37,7 @@ public class ModFluids {
             "black_water_bucket",
             () -> new BucketItem(SOURCE_BLACK_WATER.get(), new Item.Properties().craftRemainder(Items.BUCKET).stacksTo(1)));
 
+
     public static final BaseFlowingFluid.Properties BLACK_WATER_PROPERTIES = new BaseFlowingFluid.Properties(
             ModFluidTypes.BLACK_WATER_FLUID_TYPE,
             SOURCE_BLACK_WATER,
@@ -42,6 +46,8 @@ public class ModFluids {
             .levelDecreasePerBlock(1)
             .block(BLACK_WATER_BLOCK)
             .bucket(BLACK_WATER_BUCKET);
+
+
 
     public static void register(IEventBus eventBus) {
         FLUIDS.register(eventBus);

@@ -306,7 +306,7 @@ public class BenthosBathosClient {
     private static final java.util.Set<Integer> HIGHLIGHTED_HOSTILE_IDS = new java.util.HashSet<>();
 
     /**
-     * クライアント側でもサバイバル中のホットバー選択をステイバーに固定（チラつき防止）
+     * クライアント側でもサバイバル中のホットバー選択固定 ＆ Fキー（オフハンド入れ替え）を抑止
      */
     @SubscribeEvent
     public static void onClientTickBloodTideLock(ClientTickEvent.Pre event) {
@@ -316,6 +316,12 @@ public class BenthosBathosClient {
 
         if (mc.gameMode.getPlayerMode() == net.minecraft.world.level.GameType.SURVIVAL
                 && player.hasEffect(ModEffects.SWELLING_BLOOD_TIDE)) {
+            // Fキー（オフハンド切り替え）の入力を消費して無効化
+            mc.options.keySwapOffhand.setDown(false);
+            while (mc.options.keySwapOffhand.consumeClick()) {
+                // 入力破棄
+            }
+
             var inv = player.getInventory();
             if (!(inv.getSelected().getItem() instanceof net.hectare100.benthosbathos.item.StaberItem)) {
                 for (int i = 0; i < 9; i++) {
@@ -329,21 +335,19 @@ public class BenthosBathosClient {
     }
 
     /**
-     * マウスホイールによるホットバースクロール切り替えを抑止（サバイバル＆満ちる血潮中）
+     * インベントリ画面を開いている最中の Fキー（オフハンド入れ替え）も抑止
      */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onMouseScrollBloodTide(net.neoforged.neoforge.client.event.InputEvent.MouseScrollingEvent event) {
+    public static void onScreenKeyPressedBloodTide(net.neoforged.neoforge.client.event.ScreenEvent.KeyPressed.Pre event) {
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
-        if (player == null || mc.gameMode == null || mc.screen != null) return;
+        if (player == null || mc.gameMode == null) return;
 
         if (mc.gameMode.getPlayerMode() == net.minecraft.world.level.GameType.SURVIVAL
-                && player.hasEffect(ModEffects.SWELLING_BLOOD_TIDE)) {
-            for (int i = 0; i < 9; i++) {
-                if (player.getInventory().getItem(i).getItem() instanceof net.hectare100.benthosbathos.item.StaberItem) {
-                    event.setCanceled(true);
-                    return;
-                }
+                && player.hasEffect(ModEffects.SWELLING_BLOOD_TIDE)
+                && event.getScreen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) {
+            if (mc.options.keySwapOffhand.matches(event.getKeyCode(), event.getScanCode())) {
+                event.setCanceled(true);
             }
         }
     }

@@ -26,5 +26,8 @@ public class ModStructureTagsProvider extends StructureTagsProvider {
 
         this.tag(ModTags.Structures.ON_ABYSS_EXPLORER_MAPS)
                 .add(ModStructures.DARKNESS_SINKHOLE_KEY);
+
+        this.tag(ModTags.Structures.ABYSSAL_RUINS)
+                .add(ModStructures.ABYSSAL_RUINS_KEY);
     }
 }
