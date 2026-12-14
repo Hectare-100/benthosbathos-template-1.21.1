@@ -65,11 +65,28 @@ public class InnocentAbyssCombatGoal extends Goal {
     //技
 
     private void registerAttacks() {
-        this.actions.add(new AbyssalCrescentSlashAttack());
-        this.actions.add(new ToxicBubbleBarrageAttack());
-        this.actions.add(new StarlightAttack());
-        this.actions.add(new AbyssalImplosionCollapseAttack());
-        this.actions.add(new DismantlingRayAttack());
+        this.actions.addAll(createAllAttacks());
+    }
+
+    /**
+     * ボスの全攻撃アクションを生成する共通ファクトリ（デバッグアイテムもここから自動取得する）
+     */
+    public static List<BossAttackAction> createAllAttacks() {
+        List<BossAttackAction> list = new ArrayList<>();
+        list.add(new AbyssalCrescentSlashAttack());
+        list.add(new ToxicBubbleBarrageAttack());
+        list.add(new StarlightAttack());
+        list.add(new AbyssalImplosionCollapseAttack());
+        list.add(new DismantlingRayAttack());
+        list.add(new ChainCollapseAttack());
+        list.add(new SubterraneanBlastAttack());
+        return list;
+    }
+
+    public static List<String> getRegisteredAttackIds() {
+        return createAllAttacks().stream()
+                .map(BossAttackAction::getId)
+                .toList();
     }
 
     @Override
@@ -264,7 +281,8 @@ public class InnocentAbyssCombatGoal extends Goal {
 
             if ((target == null || !target.isAlive())
                     && !(this.currentAction instanceof StarlightAttack)
-                    && !(this.currentAction instanceof DismantlingRayAttack)) {
+                    && !(this.currentAction instanceof DismantlingRayAttack)
+                    && !(this.currentAction instanceof SubterraneanBlastAttack)) {
                 finishCurrentActionAndEnterStun();
                 return;
             }
@@ -465,4 +483,32 @@ public class InnocentAbyssCombatGoal extends Goal {
         );
         return !remainingBubbles.isEmpty();
     }
+
+    /**
+     * デバッグ用：フェーズ・射程・クールダウンを無視して指定IDの技を強制開始する
+     */
+    public boolean forceStartAction(String actionId, LivingEntity target) {
+        BossAttackAction matched = null;
+        for (BossAttackAction action : this.actions) {
+            if (action.getId().equals(actionId)) {
+                matched = action;
+                break;
+            }
+        }
+        if (matched == null || !target.isAlive()) {
+            return false;
+        }
+
+        if (this.currentAction != null) {
+            this.currentAction.stop(this.boss);
+            this.currentAction = null;
+        }
+
+        this.actionCooldowns.remove(matched.getId());
+        this.realignTimer = 0;
+        this.boss.setTarget(target);
+        beginTelegraph(matched, target);
+        return true;
+    }
+
 }

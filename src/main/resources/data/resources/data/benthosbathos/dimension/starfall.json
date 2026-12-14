@@ -1,0 +1,11 @@
+{
+  "type": "benthosbathos:starfall",
+  "generator": {
+    "type": "minecraft:noise",
+    "settings": "benthosbathos:starfall_noise",
+    "biome_source": {
+      "type": "minecraft:fixed",
+      "biome": "benthosbathos:starfall_wastes"
+    }
+  }
+}

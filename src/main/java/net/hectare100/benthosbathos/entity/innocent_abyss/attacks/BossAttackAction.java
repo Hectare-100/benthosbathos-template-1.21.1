@@ -22,6 +22,9 @@ public interface BossAttackAction {
     String getAnimationName();
 
     default boolean canUse(InnocentAbyssEntity boss, LivingEntity target, double distanceSqr) {
+        if (!getSpec().isAllowedInCurrentPhase(boss)) {
+            return false;
+        }
         return getSpec().isWithinRange(distanceSqr);
     }
 

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "benthosbathos:item/abyssal_rim_core_base",
+    "layer1": "benthosbathos:item/abyssal_rim_core_glow"
+  }
+}

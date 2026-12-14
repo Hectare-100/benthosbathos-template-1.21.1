@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ABA",
+    "CDC",
+    " E "
+  ],
+  "key": {
+    "A": { "item": "benthosbathos:abyssal_ember" },
+    "B": { "item": "benthosbathos:excited_benthos_crystal" },
+    "C": { "item": "benthosbathos:benthos_crystal" },
+    "D": { "item": "minecraft:heart_of_the_sea" },
+    "E": { "item": "benthosbathos:abyssalite_ingot" }
+  },
+  "result": {
+    "id": "benthosbathos:crimson_ocean_chalice",
+    "count": 1
+  }
+}

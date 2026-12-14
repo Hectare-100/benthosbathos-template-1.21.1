@@ -60,12 +60,12 @@ public class ModEntities {
                             .build("null_shockwave")
             );
 
-    // フィールド追記（巨体モデルに合わせた仮の当たり判定サイズ: 幅3.5m × 高さ12.0m）
     public static final DeferredHolder<EntityType<?>, EntityType<InnocentAbyssEntity>> INNOCENT_ABYSS =
             ENTITY_TYPES.register("innocent_abyss", () ->
                     EntityType.Builder.of(InnocentAbyssEntity::new, MobCategory.MONSTER)
-                            .sized(17.5f, 60.0f) // 3.5f × 12.0f の5倍サイズ
+                            .sized(2.0F, 46.0F)
                             .clientTrackingRange(160)
+                            .updateInterval(2)
                             .build("innocent_abyss")
             );
 
@@ -165,4 +165,51 @@ public class ModEntities {
                             .build("spell_withering_lightning")
             );
 
+    public static final DeferredHolder<EntityType<?>, EntityType<net.hectare100.benthosbathos.entity.SinkholeRitualEntity>> SINKHOLE_RITUAL =
+            ENTITY_TYPES.register("sinkhole_ritual", () ->
+                    EntityType.Builder.<net.hectare100.benthosbathos.entity.SinkholeRitualEntity>of(
+                                    net.hectare100.benthosbathos.entity.SinkholeRitualEntity::new,
+                                    MobCategory.MISC
+                            )
+                            .sized(0.5f, 0.5f)
+                            .clientTrackingRange(128)
+                            .updateInterval(5)
+                            .build("sinkhole_ritual")
+            );
+
+    public static final DeferredHolder<EntityType<?>, EntityType<AbyssalGroundWaveBlockEntity>> ABYSSAL_GROUND_WAVE_BLOCK =
+            ENTITY_TYPES.register("abyssal_ground_wave_block", () ->
+                    EntityType.Builder.<AbyssalGroundWaveBlockEntity>of(AbyssalGroundWaveBlockEntity::new, MobCategory.MISC)
+                            .sized(0.98F, 0.98F)
+                            .clientTrackingRange(96)
+                            .updateInterval(1)
+                            .noSave()
+                            .build("abyssal_ground_wave_block")
+            );
+
+    public static final DeferredHolder<EntityType<?>, EntityType<net.hectare100.benthosbathos.entity.GateRitualEntity>> GATE_RITUAL =
+            ENTITY_TYPES.register("gate_ritual", () ->
+                    EntityType.Builder.<net.hectare100.benthosbathos.entity.GateRitualEntity>of(
+                                    net.hectare100.benthosbathos.entity.GateRitualEntity::new,
+                                    MobCategory.MISC
+                            )
+                            .sized(0.6F, 0.6F)
+                            .clientTrackingRange(64)
+                            .updateInterval(1)
+                            .noSave()
+                            .build("gate_ritual")
+            );
+
+    public static final DeferredHolder<EntityType<?>, EntityType<net.hectare100.benthosbathos.entity.AbyssalFallAnchorEntity>> ABYSSAL_FALL_ANCHOR =
+            ENTITY_TYPES.register("abyssal_fall_anchor", () ->
+                    EntityType.Builder.<net.hectare100.benthosbathos.entity.AbyssalFallAnchorEntity>of(
+                                    net.hectare100.benthosbathos.entity.AbyssalFallAnchorEntity::new,
+                                    MobCategory.MISC
+                            )
+                            .sized(0.2F, 0.2F)
+                            .clientTrackingRange(64)
+                            .updateInterval(1)
+                            .noSave()
+                            .build("abyssal_fall_anchor")
+            );
 }

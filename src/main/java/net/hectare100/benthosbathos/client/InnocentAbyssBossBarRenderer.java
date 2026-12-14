@@ -19,7 +19,10 @@ import net.neoforged.neoforge.client.event.CustomizeGuiOverlayEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @EventBusSubscriber(modid = BenthosBathos.MODID, value = Dist.CLIENT)
@@ -54,13 +57,17 @@ public class InnocentAbyssBossBarRenderer {
     // 9. サブポインター（チャンスモード）
     private static final int SUB_PTR_CHANCE_U = 124, SUB_PTR_CHANCE_V = 108, SUB_PTR_CHANCE_W = 8, SUB_PTR_CHANCE_H = 7;
 
-    // サブゲージポインターの表示倍率
+    // サブゲージポインターの表示倍率（115%）
     private static final float SUB_PTR_SCALE = 1.15F;
     // サブゲージの不透明度（80%）
     private static final float SUB_BAR_ALPHA = 0.80F;
 
+    // 毎フレームの384m範囲走査を防ぐUUIDキャッシュ
+    private static final Map<UUID, WeakReference<InnocentAbyssEntity>> BOSS_CACHE = new HashMap<>();
+    private static long lastScanTick = -100L;
+
     // =========================================================================
-    // 1. 画面上部のボスバー（メイン体力ゲージ ＋ 形態別メインポインター）
+    // 1. 画面上部のボスバー（メイン体力ゲージのみ描画）
     // =========================================================================
     @SubscribeEvent
     public static void onRenderBossBar(CustomizeGuiOverlayEvent.BossEventProgress event) {
@@ -113,18 +120,17 @@ public class InnocentAbyssBossBarRenderer {
             g.blit(tex, mainFillX, mainFillY, MAIN_FILL_U, MAIN_FILL_V, fillWidth, MAIN_FILL_H, TEX_W, TEX_H);
         }
 
-        // エンティティと同じ二重判定基準（HP割合 ＋ ラストフェーズ1秒ローテーション）でメインポインターのUVを決定
-        int activeMainMode = InnocentAbyssEntity.resolveActiveMainMode(hpProgress, mc.level.getGameTime());
-
         int mainPtrU = MAIN_PTR_NORMAL_U;
         int mainPtrV = MAIN_PTR_NORMAL_V;
-
-        if (activeMainMode == InnocentAbyssEntity.MAIN_MODE_ANTI) {
-            mainPtrU = MAIN_PTR_ANTI_U;
-            mainPtrV = MAIN_PTR_ANTI_V;
-        } else if (activeMainMode == InnocentAbyssEntity.MAIN_MODE_HEAL) {
-            mainPtrU = MAIN_PTR_HEAL_U;
-            mainPtrV = MAIN_PTR_HEAL_V;
+        if (boss != null) {
+            int activeMain = boss.getActiveMainMode();
+            if (activeMain == InnocentAbyssEntity.MAIN_MODE_ANTI) {
+                mainPtrU = MAIN_PTR_ANTI_U;
+                mainPtrV = MAIN_PTR_ANTI_V;
+            } else if (activeMain == InnocentAbyssEntity.MAIN_MODE_HEAL) {
+                mainPtrU = MAIN_PTR_HEAL_U;
+                mainPtrV = MAIN_PTR_HEAL_V;
+            }
         }
 
         int mainPtrX = mainFillX + fillWidth - (MAIN_PTR_W / 2);
@@ -135,7 +141,7 @@ public class InnocentAbyssBossBarRenderer {
     }
 
     // =========================================================================
-    // 2. クロスヘア下のサブゲージ（視線方向にボスがいる場合のみ1つだけ表示）
+    // 2. クロスヘア下のサブゲージ（素手時は非表示・視線方向にボスがいる場合のみ1つだけ表示）
     // =========================================================================
     @SubscribeEvent
     public static void onRenderCrosshairSubBar(RenderGuiEvent.Post event) {
@@ -149,13 +155,10 @@ public class InnocentAbyssBossBarRenderer {
 
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(true);
 
-        // 視線方向にいる無垢なる深淵を1体検索（複数いても1つだけ取得）
         InnocentAbyssEntity lookedBoss = findBossInLineOfSight(mc, partialTick);
         if (lookedBoss == null) {
             return;
         }
-
-        // （以降の描画処理はそのまま）
 
         ResourceLocation tex = resolveTexture(mc);
         if (tex == null) {
@@ -269,13 +272,31 @@ public class InnocentAbyssBossBarRenderer {
     @Nullable
     private static InnocentAbyssEntity findMatchingBoss(Minecraft mc, UUID barId) {
         if (mc.level == null || mc.player == null) return null;
+
+        WeakReference<InnocentAbyssEntity> cachedRef = BOSS_CACHE.get(barId);
+        if (cachedRef != null) {
+            InnocentAbyssEntity cached = cachedRef.get();
+            if (cached != null && cached.isAlive() && !cached.isRemoved() && cached.level() == mc.level) {
+                return cached;
+            }
+            BOSS_CACHE.remove(barId);
+        }
+
+        long now = mc.level.getGameTime();
+        if (now - lastScanTick < 10L) {
+            return null;
+        }
+        lastScanTick = now;
+
         AABB searchBox = mc.player.getBoundingBox().inflate(192.0D);
         List<InnocentAbyssEntity> list = mc.level.getEntitiesOfClass(InnocentAbyssEntity.class, searchBox);
+        InnocentAbyssEntity matched = null;
         for (InnocentAbyssEntity entity : list) {
+            entity.getBossBarId().ifPresent(id -> BOSS_CACHE.put(id, new WeakReference<>(entity)));
             if (entity.getBossBarId().map(id -> id.equals(barId)).orElse(false)) {
-                return entity;
+                matched = entity;
             }
         }
-        return null;
+        return matched;
     }
 }

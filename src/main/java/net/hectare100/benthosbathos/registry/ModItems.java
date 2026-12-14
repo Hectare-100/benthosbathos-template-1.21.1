@@ -4,6 +4,7 @@ import io.redspace.ironsspellbooks.item.UpgradeOrbItem;
 import io.redspace.ironsspellbooks.item.armor.UpgradeOrbType;
 import io.redspace.ironsspellbooks.registries.ComponentRegistry;
 import net.hectare100.benthosbathos.BenthosBathos;
+import net.hectare100.benthosbathos.item.AbyssAttackDebuggerItem;
 import net.hectare100.benthosbathos.item.MeteorRainItem;
 import net.hectare100.benthosbathos.item.NullCasterItem;
 import net.minecraft.ChatFormatting;
@@ -142,6 +143,57 @@ public class    ModItems {
     // 異元を指すコンパス
     public static final DeferredItem<Item> DIMENSIONAL_COMPASS = ITEMS.register("dimensional_compass",
             net.hectare100.benthosbathos.item.DimensionalCompassItem::new);
+
+    // 赤き大洋の聖杯（無垢なる深淵 召喚アイテム）
+    public static final DeferredItem<Item> CRIMSON_OCEAN_CHALICE = ITEMS.register(
+            "crimson_ocean_chalice",
+            () -> new net.hectare100.benthosbathos.item.CrimsonOceanChaliceItem(
+                    new Item.Properties().stacksTo(1).rarity(Rarity.EPIC)
+            )
+    );
+
+    // デバッグ用：深淵技検証の杖
+    public static final DeferredItem<AbyssAttackDebuggerItem> ABYSS_ATTACK_DEBUGGER = ITEMS.register(
+            "abyss_attack_debugger",
+            () -> new AbyssAttackDebuggerItem(new Item.Properties().stacksTo(1).rarity(Rarity.EPIC))
+    );
+
+    // 1. シュリンプ器官（無垢なる深淵ドロップ・クラフト素材）
+    public static final DeferredItem<Item> SHRIMP_ORGAN = ITEMS.register("shrimp_organ",
+            () -> new Item(new Item.Properties().rarity(Rarity.RARE)) {
+                @Override
+                public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+                    tooltip.add(Component.translatable("tooltip.benthosbathos.shrimp_organ.desc")
+                            .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+                    super.appendHoverText(stack, context, tooltip, flag);
+                }
+            });
+
+    // 2. 奈落の触腕（無垢なる深淵ドロップ・クラフト素材）
+    public static final DeferredItem<Item> ABYSSAL_TENTACLE = ITEMS.register("abyssal_tentacle",
+            () -> new Item(new Item.Properties().rarity(Rarity.RARE)) {
+                @Override
+                public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+                    tooltip.add(Component.translatable("tooltip.benthosbathos.abyssal_tentacle.desc")
+                            .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+                    super.appendHoverText(stack, context, tooltip, flag);
+                }
+            });
+
+    // 3. 分解者の筋膜（無垢なる深淵ドロップ・クラフト素材）
+    public static final DeferredItem<Item> DECOMPOSER_FASCIA = ITEMS.register("decomposer_fascia",
+            () -> new Item(new Item.Properties().rarity(Rarity.RARE)) {
+                @Override
+                public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+                    tooltip.add(Component.translatable("tooltip.benthosbathos.decomposer_fascia.desc")
+                            .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+                    super.appendHoverText(stack, context, tooltip, flag);
+                }
+            });
+
+    // 4. 奈落の外縁のコア（地面に使用でゲート召喚儀式を開始）
+    public static final DeferredItem<Item> ABYSSAL_RIM_CORE = ITEMS.register("abyssal_rim_core",
+            net.hectare100.benthosbathos.item.AbyssalRimCoreItem::new);
 
 
 

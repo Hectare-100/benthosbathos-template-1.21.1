@@ -67,6 +67,8 @@
   "attack.benthosbathos.innocent_abyss.abyssal_implosion_collapse": "深淵の爆縮崩壊",
   "attack.benthosbathos.innocent_abyss.dismantling_ray": "解体の光条",
   "entity.benthosbathos.dismantling_ray": "解体の光条",
+  "attack.benthosbathos.innocent_abyss.chain_collapse": "連鎖崩壊",
+  "attack.benthosbathos.innocent_abyss.subterranean_blast": "土壌発破",
 
   "school.benthosbathos.abyss_force": "アビスフォース",
   "attribute.benthosbathos.abyss_force_spell_power": "アビスフォース魔法威力",
@@ -115,5 +117,33 @@
   "effect.benthosbathos.blood_pact": "血の契約",
   "effect.benthosbathos.swelling_blood_tide": "満ちる血潮",
 
-  "item.benthosbathos.dimensional_compass": "異元を指すコンパス"
+  "item.benthosbathos.dimensional_compass": "異元を指すコンパス",
+
+  "item.benthosbathos.crimson_ocean_chalice": "赤き大洋の聖杯",
+  "item.benthosbathos.crimson_ocean_chalice.desc": "深淵の鼓動を呼び覚ます、血潮のように紅き聖杯。",
+  "item.benthosbathos.crimson_ocean_chalice.usage": "ダークネスシンクホールの100m以内で中心を向き右クリック長押し",
+  "block.benthosbathos.abyssal_barrier": "深淵の結界",
+  "entity.benthosbathos.sinkhole_ritual": "深淵の召喚儀式",
+  "message.benthosbathos.chalice.not_facing_sinkhole": "ダークネスシンクホールの100m以内で中心方向を向く必要がある",
+  "message.benthosbathos.chalice.already_active": "すでに深淵の儀式が進行している",
+  "message.benthosbathos.chalice.interrupted": "儀式が中断された",
+  "message.benthosbathos.chalice.charging": "深淵との共鳴中... %s%%",
+  "message.benthosbathos.chalice.summoned": "深淵の底より『無垢なる深淵』が降臨した！",
+
+  "item.benthosbathos.abyss_attack_debugger": "深淵技検証の杖（デバッグ）",
+
+  "item.benthosbathos.shrimp_organ": "シュリンプ器官",
+  "item.benthosbathos.abyssal_tentacle": "奈落の触腕",
+  "item.benthosbathos.decomposer_fascia": "分解者の筋膜",
+  "item.benthosbathos.abyssal_rim_core": "奈落の外縁のコア",
+
+  "tooltip.benthosbathos.shrimp_organ.desc": "深淵の甲殻生物から摘出された生体器官。微かな発光神経が脈打っている。",
+  "tooltip.benthosbathos.abyssal_tentacle.desc": "白亜の王冠を構成していた捕食触腕。今も微かな神経の痙攣を残している。",
+  "tooltip.benthosbathos.decomposer_fascia.desc": "深淵の分解者が纏っていた半透明の筋膜。水圧と重力を軽やかに受け流す。",
+  "tooltip.benthosbathos.abyssal_rim_core.desc": "奈落の外縁を象る結晶核。深奥で遠い海の星々が脈動している。",
+
+  "block.benthosbathos.cracked_abyssal_stone": "ひび割れた海淵石",
+  "block.benthosbathos.starfall_portal": "星卸しの裂け目",
+  "tooltip.benthosbathos.abyssal_rim_core.use": "地面に使用：マナを%s消費して星卸しへの裂け目を開く",
+  "message.benthosbathos.not_enough_mana": "裂け目を開くためのマナが不足しています（必要マナ：%s）"
 }

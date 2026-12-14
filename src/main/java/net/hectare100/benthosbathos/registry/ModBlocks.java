@@ -90,7 +90,36 @@ public class ModBlocks {
         return toReturn;
     }
 
+    // 仮の透明結界ブロック（ボス戦中のシンクホール落下防止用）
+    public static final DeferredBlock<Block> ABYSSAL_BARRIER = BLOCKS.register(
+            "abyssal_barrier",
+            () -> new net.hectare100.benthosbathos.block.AbyssalBarrierBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.NONE)
+                    .strength(-1.0F, 3600000.0F)
+                    .noLootTable()
+                    .noOcclusion()
+                    .isValidSpawn((state, level, pos, entityType) -> false))
+    );
+
     public static void register(IEventBus eventBus) {
         BLOCKS.register(eventBus);
     }
+
+    // ひび割れた海淵石（ゲート周囲の地面亀裂用）
+    public static final DeferredBlock<Block> CRACKED_ABYSSAL_STONE = registerBlock(
+            "cracked_abyssal_stone",
+            () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_BLACK)
+                    .strength(3.0F, 6.0F)
+                    .requiresCorrectToolForDrops()
+                    .lightLevel(state -> 4)
+                    .sound(SoundType.DEEPSLATE))
+    );
+
+
+    // 星卸しのポータル面（水平の空間裂隙）
+    public static final DeferredBlock<Block> STARFALL_PORTAL = BLOCKS.register(
+            "starfall_portal",
+            net.hectare100.benthosbathos.block.StarfallPortalBlock::new
+    );
 }

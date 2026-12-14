@@ -14,6 +14,12 @@ public final class InnocentAbyssAttackConfig {
     // 連続抽選倍率をスキップした際のデフォルト値（1.0 = 補正なし）
     public static final double DEFAULT_REPEAT_MULTIPLIER = 1.0D;
 
+    public enum PhaseRequirement {
+        ALL,          // 全フェーズ共通
+        PHASE_1_ONLY, // 前半戦（!boss.isGamingMode()）のみ
+        PHASE_2_ONLY  // 後半戦（boss.isGamingMode()）のみ
+    }
+
     private InnocentAbyssAttackConfig() {
     }
 
@@ -25,12 +31,10 @@ public final class InnocentAbyssAttackConfig {
             int cooldownTicks,
             int gamingCooldownTicks,
             int weight,
-            double repeatMultiplier,    // 直前と同じ技が連続で選ばれる際の重み倍率（0.0 = 連続禁止 / 0.25 = 25% / 1.0 = 補正なし）
-            double maxRange
+            double repeatMultiplier,
+            double maxRange,
+            PhaseRequirement phaseRequirement
     ) {
-        /**
-         * 【基本指定】連続倍率を省略（デフォルト 1.0 = 補正なし）
-         */
         public static AttackSpec ofSeconds(
                 double telegraphSec,
                 double stunSec,
@@ -38,12 +42,9 @@ public final class InnocentAbyssAttackConfig {
                 int weight,
                 double maxRange
         ) {
-            return ofSeconds(telegraphSec, stunSec, cooldownSec, weight, DEFAULT_REPEAT_MULTIPLIER, maxRange);
+            return ofSeconds(telegraphSec, stunSec, cooldownSec, weight, DEFAULT_REPEAT_MULTIPLIER, maxRange, PhaseRequirement.ALL);
         }
 
-        /**
-         * 【基本指定＋連続確率指定】第1形態の秒数と、連続で選ばれる倍率（repeatMultiplier）を指定
-         */
         public static AttackSpec ofSeconds(
                 double telegraphSec,
                 double stunSec,
@@ -52,15 +53,24 @@ public final class InnocentAbyssAttackConfig {
                 double repeatMultiplier,
                 double maxRange
         ) {
+            return ofSeconds(telegraphSec, stunSec, cooldownSec, weight, repeatMultiplier, maxRange, PhaseRequirement.ALL);
+        }
+
+        public static AttackSpec ofSeconds(
+                double telegraphSec,
+                double stunSec,
+                double cooldownSec,
+                int weight,
+                double repeatMultiplier,
+                double maxRange,
+                PhaseRequirement phaseRequirement
+        ) {
             return ofSecondsWithRatio(
                     telegraphSec, stunSec, cooldownSec,
-                    DEFAULT_GAMING_RATIO, weight, repeatMultiplier, maxRange
+                    DEFAULT_GAMING_RATIO, weight, repeatMultiplier, maxRange, phaseRequirement
             );
         }
 
-        /**
-         * 【第2形態倍率＋連続確率指定】第2形態の時間倍率と連続倍率の両方を指定
-         */
         public static AttackSpec ofSecondsWithRatio(
                 double telegraphSec,
                 double stunSec,
@@ -68,7 +78,8 @@ public final class InnocentAbyssAttackConfig {
                 double gamingRatio,
                 int weight,
                 double repeatMultiplier,
-                double maxRange
+                double maxRange,
+                PhaseRequirement phaseRequirement
         ) {
             int t1 = secToTicks(telegraphSec);
             int s1 = secToTicks(stunSec);
@@ -79,19 +90,17 @@ public final class InnocentAbyssAttackConfig {
                     c1, scaleTicks(c1, gamingRatio),
                     weight,
                     Math.max(0.0D, repeatMultiplier),
-                    maxRange
+                    maxRange,
+                    phaseRequirement
             );
         }
 
-        /**
-         * 【個別上書き用】特定の第2形態パラメータだけ秒数で上書きする
-         */
         public AttackSpec withGamingTelegraphSec(double sec) {
             return new AttackSpec(
                     this.telegraphTicks, secToTicks(sec),
                     this.stunTicks, this.gamingStunTicks,
                     this.cooldownTicks, this.gamingCooldownTicks,
-                    this.weight, this.repeatMultiplier, this.maxRange
+                    this.weight, this.repeatMultiplier, this.maxRange, this.phaseRequirement
             );
         }
 
@@ -100,7 +109,7 @@ public final class InnocentAbyssAttackConfig {
                     this.telegraphTicks, this.gamingTelegraphTicks,
                     this.stunTicks, secToTicks(sec),
                     this.cooldownTicks, this.gamingCooldownTicks,
-                    this.weight, this.repeatMultiplier, this.maxRange
+                    this.weight, this.repeatMultiplier, this.maxRange, this.phaseRequirement
             );
         }
 
@@ -109,7 +118,7 @@ public final class InnocentAbyssAttackConfig {
                     this.telegraphTicks, this.gamingTelegraphTicks,
                     this.stunTicks, this.gamingStunTicks,
                     this.cooldownTicks, secToTicks(sec),
-                    this.weight, this.repeatMultiplier, this.maxRange
+                    this.weight, this.repeatMultiplier, this.maxRange, this.phaseRequirement
             );
         }
 
@@ -118,7 +127,16 @@ public final class InnocentAbyssAttackConfig {
                     this.telegraphTicks, this.gamingTelegraphTicks,
                     this.stunTicks, this.gamingStunTicks,
                     this.cooldownTicks, this.gamingCooldownTicks,
-                    this.weight, Math.max(0.0D, multiplier), this.maxRange
+                    this.weight, Math.max(0.0D, multiplier), this.maxRange, this.phaseRequirement
+            );
+        }
+
+        public AttackSpec withPhaseRequirement(PhaseRequirement phaseRequirement) {
+            return new AttackSpec(
+                    this.telegraphTicks, this.gamingTelegraphTicks,
+                    this.stunTicks, this.gamingStunTicks,
+                    this.cooldownTicks, this.gamingCooldownTicks,
+                    this.weight, this.repeatMultiplier, this.maxRange, phaseRequirement
             );
         }
 
@@ -148,44 +166,68 @@ public final class InnocentAbyssAttackConfig {
             return boss.isGamingMode() ? gamingCooldownTicks : cooldownTicks;
         }
 
+        public boolean isAllowedInCurrentPhase(InnocentAbyssEntity boss) {
+            boolean isPhase2 = boss.isGamingMode();
+            return switch (phaseRequirement) {
+                case ALL -> true;
+                case PHASE_1_ONLY -> !isPhase2;
+                case PHASE_2_ONLY -> isPhase2;
+            };
+        }
+
         public boolean isWithinRange(double distanceSqr) {
             return distanceSqr <= maxRange * maxRange;
         }
     }
 
-    // 1. 深淵の三日月斬（テスト用近接突進）
-    // 予告: 3.0秒 / スタン: 2.0秒 / クールダウン: 12.0秒 / 連続倍率: 0.40（連続しにくい）
+    // 1. 深淵の三日月斬（全フェーズ共通・近〜中距離突進）
     public static final AttackSpec ABYSSAL_CRESCENT_SLASH = AttackSpec.ofSeconds(
-            3.0, 2.0, 12.0,
-            30, 0.40D, 20.0D
+            3.0, 2.0, 8.0,
+            35, 0.40D, 48.0D,
+            PhaseRequirement.ALL
     );
 
-    // 2. 毒泡ブレス（大量の巨大毒泡ばらまき）
-    // 予告: 2.0秒 / スタン: 3.0秒 / クールダウン: 16.0秒 / 連続倍率: 0.15（連続ほぼなし）
+    // 2. 毒泡ブレス（前半戦限定）
     public static final AttackSpec TOXIC_BUBBLE_BARRAGE = AttackSpec.ofSeconds(
-            2.0, 5.0, 8.0,
-            45, 0.15D, 100.0D
+            2.0, 3.0, 10.0,
+            45, 0.15D, 144.0D,
+            PhaseRequirement.PHASE_1_ONLY
     );
 
-    // 3. スターライト（上空流星6連＋フィナーレ巨大星＆3重衝撃波）
-    // 予告: 3.0秒 / スタン: 4.5秒 / クールダウン: 8.0秒 / 連続倍率: 0.0（他に技があれば連続しない）
+    // 3. スターライト（後半戦限定）
     public static final AttackSpec STARLIGHT = AttackSpec.ofSeconds(
-            3.0, 4.5, 8.0,
-            45, 0.0D, 144.0D
+            3.0, 4.5, 18.0,
+            45, 0.0D, 144.0D,
+            PhaseRequirement.PHASE_2_ONLY
     );
 
-    // 4. 深淵の爆縮崩壊（純白バブル5連続膨張・収縮引き寄せ＋大爆発超広範囲吹き飛ばし）
-    // 予告: 2.5秒 / スタン: 4.0秒 / クールダウン: 20.0秒 / 重み: 45 / 連続倍率: 0.0 / 射程: 144.0m
+    // 4. 深淵の爆縮崩壊（前半戦限定）
     public static final AttackSpec ABYSSAL_IMPLOSION_COLLAPSE = AttackSpec.ofSeconds(
             2.5, 4.0, 20.0,
-            45, 0.0D, 144.0D
+            45, 0.0D, 144.0D,
+            PhaseRequirement.PHASE_1_ONLY
     );
 
-    // 5. 解体の光条（13連分散魔法陣・無追尾1秒ロック・超低速追尾3秒照射・無敵無視＆割合ダメージ）
-    // 予告: 2.0秒 / スタン: 3.5秒 / クールダウン: 18.0秒 / 重み: 45 / 連続倍率: 0.0 / 射程: 144.0m
+    // 5. 解体の光条（後半戦限定）
     public static final AttackSpec DISMANTLING_RAY = AttackSpec.ofSeconds(
             2.0, 3.5, 18.0,
-            45, 0.0D, 144.0D
+            45, 0.0D, 144.0D,
+            PhaseRequirement.PHASE_2_ONLY
     );
 
+    // 6. 連鎖崩壊（ヘイト上位最大3体へ5マス離れたランダム起点から直進するファング状泡列×5発）
+    // 予告: 1.0秒 / スタン: 1.2秒 / クールダウン: 5.0秒 / 重み: 85 / 連続倍率: 0.45 / 射程: 144.0m / 全フェーズ共通
+    public static final AttackSpec CHAIN_COLLAPSE = AttackSpec.ofSeconds(
+            1.0, 1.2, 5.0,
+            85, 0.45D, 144.0D,
+            PhaseRequirement.ALL
+    );
+
+    // 7. 地からの発破（対象中心16x32範囲に右から左へ時間差で8個の起爆点を配置し大爆発）
+    // 予告: 1.0秒 / スタン: 1.5秒 / クールダウン: 6.0秒 / 重み: 80 / 連続倍率: 0.40 / 射程: 144.0m / 全フェーズ共通
+    public static final AttackSpec SUBTERRANEAN_BLAST = AttackSpec.ofSeconds(
+            1.0, 1.5, 6.0,
+            80, 0.40D, 144.0D,
+            PhaseRequirement.ALL
+    );
 }

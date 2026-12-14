@@ -2,6 +2,7 @@ package net.hectare100.benthosbathos.entity;
 
 import net.hectare100.benthosbathos.entity.innocent_abyss.InnocentAbyssCombatGoal;
 import net.hectare100.benthosbathos.entity.innocent_abyss.InnocentAbyssHateManager;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -21,17 +22,15 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.FloatGoal;
-import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
-import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Monster;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -41,35 +40,31 @@ import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
+import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
 public class InnocentAbyssEntity extends Monster implements GeoEntity {
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
-    private final InnocentAbyssHateManager hateManager = new InnocentAbyssHateManager(this);
-
     private static final int SPAWN_ANIMATION_TICKS = 80;
-    // スポーン演出中の上昇速度（blocks/tick）
-    private static final double SPAWN_ASCEND_SPEED = 0.045D;
 
     // メインゲージの実効モード定数
-    public static final int MAIN_MODE_NORMAL = 0;   // 平常時（特殊ペナルティなし）
-    public static final int MAIN_MODE_HEAL = 1;     // ヒールモード（差し引き分を回復）
-    public static final int MAIN_MODE_ANTI = 2;     // アンチモード（差し引き分を反射）
+    public static final int MAIN_MODE_NORMAL = 0;
+    public static final int MAIN_MODE_HEAL = 1;
+    public static final int MAIN_MODE_ANTI = 2;
 
     // ラストフェーズ（HP25%以下）のローテーション間隔（100 tick = 5秒）
     public static final long LAST_PHASE_ROTATION_TICKS = 100L;
 
     // サブスライダーの状態定数
-    public static final int SUB_MODE_NORMAL = 0;    // 通常（攻撃するとチャンスへ）
-    public static final int SUB_MODE_CHANCE = 1;    // チャンス（スライダー停止・倍率固定）
-    public static final int SUB_MODE_COOLDOWN = 2;  // ロック受付期間（南京錠表示で移動・攻撃するとロックへ）
-    public static final int SUB_MODE_LOCKED = 3;    // ロック（端へスライド後、端到達からカウントダウン）
+    public static final int SUB_MODE_NORMAL = 0;
+    public static final int SUB_MODE_CHANCE = 1;
+    public static final int SUB_MODE_COOLDOWN = 2;
+    public static final int SUB_MODE_LOCKED = 3;
 
     public static final float SUB_SLIDER_LOCK_STEP_PER_TICK = 1.0F / 12.0F;
-    private static final float SUB_SLIDER_CURVE_EXPONENT = 2.5F;
     public static final float CENTER_ACCEL_MAX_BOOST = 2.2F;
 
     private static final EntityDataAccessor<Boolean> IS_SPAWNING =
@@ -78,14 +73,12 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
             SynchedEntityData.defineId(InnocentAbyssEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Optional<UUID>> BOSS_BAR_ID =
             SynchedEntityData.defineId(InnocentAbyssEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+    private static final EntityDataAccessor<Integer> NULLIFY_TICKS =
+            SynchedEntityData.defineId(InnocentAbyssEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> NULLIFY_ANTI_TICKS =
+            SynchedEntityData.defineId(InnocentAbyssEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> ATTACK_ANIM =
             SynchedEntityData.defineId(InnocentAbyssEntity.class, EntityDataSerializers.STRING);
-
-    // 再生（ヒールモード）・反射（アンチモード）の個別無力化残り時間（tick）
-    private static final EntityDataAccessor<Integer> HEAL_NULLIFY_TICKS =
-            SynchedEntityData.defineId(InnocentAbyssEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> ANTI_NULLIFY_TICKS =
-            SynchedEntityData.defineId(InnocentAbyssEntity.class, EntityDataSerializers.INT);
 
     // ワールド共通サブスライダー同期データ
     private static final EntityDataAccessor<Float> SUB_SLIDER_POS =
@@ -100,16 +93,17 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
             SynchedEntityData.defineId(InnocentAbyssEntity.class, EntityDataSerializers.FLOAT);
 
     // =========================================================================
-    // ワールド（Level）単位で1つだけ存在する共有サブスライダー管理
+    // ワールド（Level）単位で1つだけ存在する共有サブスライダー管理（O(1)アクセス）
     // =========================================================================
     private static final Map<Level, SharedSliderState> SHARED_SLIDERS = new WeakHashMap<>();
 
     private static class SharedSliderState {
+        final Set<InnocentAbyssEntity> activeBosses = Collections.newSetFromMap(new WeakHashMap<>());
         float pos = 0.5F;
         int dir = 1;
         int mode = SUB_MODE_NORMAL;
         int timer = 0;
-        float stepPerTick = 1.0F / 40.0F;
+        float stepPerTick = 1.0F / 30.0F;
         float hpRatio = 1.0F;
         long lastUpdatedGameTime = -1L;
     }
@@ -127,11 +121,52 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
     private static final float SOFT_CAP_SCALE = 7.5F;
     private static final float INFLATION_CAP_THRESHOLD = 160.0F;
     private static final float INFLATION_CAP_SCALE = 1.0F;
-    private static final float INFLATION_CAP_BASE = SOFT_CAP_THRESHOLD + SOFT_CAP_SCALE * (float) Math.log(
-            1.0D + ((INFLATION_CAP_THRESHOLD - SOFT_CAP_THRESHOLD) / SOFT_CAP_SCALE)
-    );
+    private static final float INFLATION_CAP_BASE =
+            SOFT_CAP_THRESHOLD + SOFT_CAP_SCALE * (float) Math.log(
+                    1.0D + ((INFLATION_CAP_THRESHOLD - SOFT_CAP_THRESHOLD) / SOFT_CAP_SCALE)
+            );
 
-    private static final RawAnimation SPAWN_ANIM = RawAnimation.begin().thenPlayAndHold("spawn");
+    // =========================================================================
+    // 3段マルチパート判定のサイズ・位置基準定数（調整したい場合はここを変更）
+    // =========================================================================
+    private static final float BASE_PART_WIDTH = 17.5F;
+    private static final float BASE_PART_HEIGHT = 16.0F;
+    private static final double BASE_CENTER_FORWARD_OFFSET = -1.0D;
+    // 前面の基準位置（ボス中心から前方へ +7.75m）
+    private static final double FRONT_REFERENCE_OFFSET = BASE_CENTER_FORWARD_OFFSET + (BASE_PART_WIDTH * 0.5D);
+
+    // 1. 腰部（基準マルチパートを前面固定で幅1.3倍へ拡張）
+    private static final float WAIST_WIDTH = BASE_PART_WIDTH * 1.3F;      // 22.75F
+    private static final float WAIST_HEIGHT = BASE_PART_HEIGHT;           // 16.0F
+    private static final double WAIST_Y_OFFSET = 20.5D;
+    private static final double WAIST_FORWARD_OFFSET = FRONT_REFERENCE_OFFSET - (WAIST_WIDTH * 0.5D); // -3.625D
+
+    // 2. 下部（腰部と同じサイズで、幅の35%分だけ後ろへシフト）
+    private static final float LOWER_WIDTH = WAIST_WIDTH;                 // 22.75F
+    private static final float LOWER_HEIGHT = WAIST_HEIGHT;               // 16.0F
+    private static final double LOWER_Y_OFFSET = WAIST_Y_OFFSET - LOWER_HEIGHT; // 4.5D
+    private static final double LOWER_FORWARD_OFFSET = WAIST_FORWARD_OFFSET - (WAIST_WIDTH * 0.35D); // -11.5875D
+
+    // 3. 上半身（高さ2倍・幅80%で、前面を腰部の前面と一致させて配置）
+    private static final float UPPER_WIDTH = WAIST_WIDTH * 0.8F;          // 18.2F
+    private static final float UPPER_HEIGHT = WAIST_HEIGHT * 2.0F;        // 32.0F
+    private static final double UPPER_Y_OFFSET = WAIST_Y_OFFSET + WAIST_HEIGHT; // 36.5D
+    private static final double UPPER_FORWARD_OFFSET = FRONT_REFERENCE_OFFSET - (UPPER_WIDTH * 0.5D); // -1.35D
+
+    private static final RawAnimation SPAWN_ANIM = RawAnimation.begin().thenPlayAndHold("spown");
+
+    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+    private final InnocentAbyssHateManager hateManager = new InnocentAbyssHateManager(this);
+    @Nullable
+    private InnocentAbyssCombatGoal combatGoal;
+
+    // =========================================================================
+    // 3段構成マルチパート（下部・腰部・上半身）
+    // =========================================================================
+    private final InnocentAbyssPartEntity lowerPart;
+    private final InnocentAbyssPartEntity waistPart;
+    private final InnocentAbyssPartEntity upperPart;
+    private final InnocentAbyssPartEntity[] parts;
 
     private final ServerBossEvent bossEvent = new ServerBossEvent(
             this.getDisplayName(),
@@ -140,21 +175,47 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
     );
 
     private int spawnTimer = 0;
-
-    // 記憶するスポーン定位置（上昇完了後の基準座標）
-    @Nullable
-    private Vec3 homePosition = null;
+    private Vec3 homePosition = Vec3.ZERO;
     private float homeYaw = 0.0F;
+    private boolean hasHomePosition = false;
+    private float lastSyncedBossBarProgress = -1.0F;
+
+    // 貫通弾や範囲攻撃による同一tick内の多重ヒット防止用
+    private long lastPartHitGameTime = -1L;
+    @Nullable
+    private UUID lastPartAttackerUuid = null;
 
     public InnocentAbyssEntity(EntityType<? extends Monster> entityType, Level level) {
         super(entityType, level);
         this.xpReward = 200;
         this.setNoGravity(true);
+        this.noPhysics = true;
+
+        this.lowerPart = new InnocentAbyssPartEntity(this, "lower", LOWER_WIDTH, LOWER_HEIGHT);
+        this.waistPart = new InnocentAbyssPartEntity(this, "waist", WAIST_WIDTH, WAIST_HEIGHT);
+        this.upperPart = new InnocentAbyssPartEntity(this, "upper", UPPER_WIDTH, UPPER_HEIGHT);
+        this.parts = new InnocentAbyssPartEntity[]{ this.lowerPart, this.waistPart, this.upperPart };
 
         if (!level.isClientSide) {
             this.entityData.set(BOSS_BAR_ID, Optional.of(this.bossEvent.getId()));
-            syncFromSharedSlider(getSharedSlider(level));
+            SharedSliderState shared = getSharedSlider(level);
+            shared.activeBosses.add(this);
+            syncFromSharedSlider(shared);
         }
+    }
+
+    /**
+     * 渡されたEntityがボス本体または子パーツのいずれであっても、ボス本体を返す
+     */
+    @Nullable
+    public static InnocentAbyssEntity unwrap(@Nullable Entity entity) {
+        if (entity instanceof InnocentAbyssEntity boss) {
+            return boss;
+        }
+        if (entity instanceof InnocentAbyssPartEntity part) {
+            return part.getParent();
+        }
+        return null;
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -175,21 +236,67 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         builder.define(IS_SPAWNING, true);
         builder.define(IS_GAMING_MODE, false);
         builder.define(BOSS_BAR_ID, Optional.empty());
+        builder.define(NULLIFY_TICKS, 0);
+        builder.define(NULLIFY_ANTI_TICKS, 0);
         builder.define(ATTACK_ANIM, "");
-        builder.define(HEAL_NULLIFY_TICKS, 0);
-        builder.define(ANTI_NULLIFY_TICKS, 0);
         builder.define(SUB_SLIDER_POS, 0.5F);
         builder.define(SUB_SLIDER_DIR, 1);
         builder.define(SUB_SLIDER_MODE, SUB_MODE_NORMAL);
-        builder.define(SUB_SLIDER_STEP, 1.0F / 40.0F);
+        builder.define(SUB_SLIDER_STEP, 1.0F / 30.0F);
         builder.define(SUB_SLIDER_HP_RATIO, 1.0F);
     }
 
-    public InnocentAbyssHateManager getHateManager() {
-        return this.hateManager;
+    @Override
+    protected void registerGoals() {
+        // 索敵と注視は InnocentAbyssCombatGoal / HateManager が担うため、144mバニラプレイヤー走査は登録しない
+        this.combatGoal = new InnocentAbyssCombatGoal(this);
+        this.goalSelector.addGoal(1, this.combatGoal);
+        this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
     }
 
-    // プレイヤーやモブによる物理押し出しを完全に無効化
+    // =========================================================================
+    // マルチパート当たり判定の公開とID同期
+    // =========================================================================
+    @Override
+    public boolean isMultipartEntity() {
+        return true;
+    }
+
+    @Override
+    public PartEntity<?>[] getParts() {
+        return this.parts;
+    }
+
+    @Override
+    public void setId(int id) {
+        super.setId(id);
+        this.lowerPart.setId(id + 1);
+        this.waistPart.setId(id + 2);
+        this.upperPart.setId(id + 3);
+    }
+
+    /**
+     * マルチパートが攻撃を受けたときの集約ハンドラ（同一tick内の多重判定を防止）
+     */
+    public boolean hurtFromPart(InnocentAbyssPartEntity part, DamageSource source, float amount) {
+        if (!this.level().isClientSide) {
+            long gameTime = this.level().getGameTime();
+            Entity attacker = source.getEntity();
+            UUID attackerId = attacker != null ? attacker.getUUID() : null;
+            if (this.lastPartHitGameTime == gameTime
+                    && ((attackerId == null && this.lastPartAttackerUuid == null)
+                    || (attackerId != null && attackerId.equals(this.lastPartAttackerUuid)))) {
+                return false;
+            }
+            this.lastPartHitGameTime = gameTime;
+            this.lastPartAttackerUuid = attackerId;
+        }
+        return this.hurt(source, amount);
+    }
+
+    // =========================================================================
+    // 軽量化のための物理押し出し・ブロック内走査の無効化
+    // =========================================================================
     @Override
     public boolean isPushable() {
         return false;
@@ -197,22 +304,28 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
 
     @Override
     protected void doPush(Entity entity) {
-        // 他エンティティからの押し出しを受けない
     }
 
     @Override
-    public void push(Entity entity) {
-        // 衝突時の速度加算を無効化
+    protected void pushEntities() {
     }
 
-    public Vec3 getHomePosition() {
-        return this.homePosition != null ? this.homePosition : this.position();
+    @Override
+    protected void checkInsideBlocks() {
     }
 
-    public float getHomeYaw() {
-        return this.homeYaw;
+    @Override
+    protected void playStepSound(BlockPos pos, BlockState state) {
     }
 
+    @Override
+    public AABB getBoundingBoxForCulling() {
+        return this.getBoundingBox().inflate(18.0D, 26.0D, 18.0D);
+    }
+
+    // =========================================================================
+    // 各種ゲッター・セッター
+    // =========================================================================
     public boolean isSpawning() {
         return this.entityData.get(IS_SPAWNING);
     }
@@ -233,38 +346,79 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         return this.entityData.get(BOSS_BAR_ID);
     }
 
-    public void setAttackAnimation(@Nullable String animName) {
-        this.entityData.set(ATTACK_ANIM, animName == null ? "" : animName);
+    public InnocentAbyssHateManager getHateManager() {
+        return this.hateManager;
+    }
+
+    /**
+     * デバッグアイテム用：指定した技IDを強制的に発動させる
+     */
+    public boolean forceTriggerAttack(String actionId, LivingEntity target) {
+        if (this.combatGoal == null) {
+            return false;
+        }
+        if (this.isSpawning()) {
+            this.setSpawning(false);
+        }
+        return this.combatGoal.forceStartAction(actionId, target);
+    }
+
+    public Vec3 getHomePosition() {
+        return this.hasHomePosition ? this.homePosition : this.position();
+    }
+
+    public float getHomeYaw() {
+        return this.hasHomePosition ? this.homeYaw : this.getYRot();
+    }
+
+    public void setAttackAnimation(String animName) {
+        String safe = animName != null ? animName : "";
+        if (!safe.equals(this.entityData.get(ATTACK_ANIM))) {
+            this.entityData.set(ATTACK_ANIM, safe);
+        }
     }
 
     public String getAttackAnimation() {
         return this.entityData.get(ATTACK_ANIM);
     }
 
-    // =========================================================================
-    // 再生・反射効果の無力化制御（愚劣の杭投擲＝再生のみ阻害 / 凋落の稲妻＝両方無力化）
-    // =========================================================================
+    public float getHueShift(float partialTick) {
+        if (!isGamingMode()) {
+            return 0.0F;
+        }
+        return ((this.tickCount + partialTick) * 0.0045F) % 1.0F;
+    }
+
     public void nullifyHealOnly(int ticks) {
-        int current = this.entityData.get(HEAL_NULLIFY_TICKS);
+        int current = this.entityData.get(NULLIFY_TICKS);
         if (ticks > current) {
-            this.entityData.set(HEAL_NULLIFY_TICKS, ticks);
+            this.entityData.set(NULLIFY_TICKS, ticks);
         }
     }
 
     public void nullifyHealAndAnti(int ticks) {
         nullifyHealOnly(ticks);
-        int currentAnti = this.entityData.get(ANTI_NULLIFY_TICKS);
+        int currentAnti = this.entityData.get(NULLIFY_ANTI_TICKS);
         if (ticks > currentAnti) {
-            this.entityData.set(ANTI_NULLIFY_TICKS, ticks);
+            this.entityData.set(NULLIFY_ANTI_TICKS, ticks);
         }
     }
 
     public boolean isHealNullified() {
-        return this.entityData.get(HEAL_NULLIFY_TICKS) > 0;
+        return this.entityData.get(NULLIFY_TICKS) > 0;
     }
 
     public boolean isAntiNullified() {
-        return this.entityData.get(ANTI_NULLIFY_TICKS) > 0;
+        return this.entityData.get(NULLIFY_ANTI_TICKS) > 0;
+    }
+
+    public boolean isHealAndAntiNullified() {
+        return isHealNullified() && isAntiNullified();
+    }
+
+    public float getHpRatio() {
+        float maxHp = this.getMaxHealth();
+        return maxHp > 0.0F ? Mth.clamp(this.getHealth() / maxHp, 0.0F, 1.0F) : 0.0F;
     }
 
     public float getSubSliderPos() {
@@ -283,33 +437,8 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         return this.entityData.get(SUB_SLIDER_STEP);
     }
 
-    public static int resolveActiveMainMode(float hpRatio, long gameTime) {
-        if (hpRatio <= 0.25F) {
-            int slot = (int) (Math.floorDiv(gameTime, LAST_PHASE_ROTATION_TICKS) % 3L);
-            return switch (slot) {
-                case 0 -> MAIN_MODE_HEAL;
-                case 1 -> MAIN_MODE_ANTI;
-                default -> MAIN_MODE_NORMAL;
-            };
-        }
-        if (hpRatio <= 0.50F) {
-            return MAIN_MODE_ANTI;
-        }
-        if (hpRatio <= 0.75F) {
-            return MAIN_MODE_HEAL;
-        }
-        return MAIN_MODE_NORMAL;
-    }
-
-    public int getActiveMainMode() {
-        int baseMode = resolveActiveMainMode(getHpRatio(), this.level().getGameTime());
-        if (baseMode == MAIN_MODE_HEAL && this.isHealNullified()) {
-            return MAIN_MODE_NORMAL;
-        }
-        if (baseMode == MAIN_MODE_ANTI && this.isAntiNullified()) {
-            return MAIN_MODE_NORMAL;
-        }
-        return baseMode;
+    public float getSubSliderHpRatio() {
+        return this.entityData.get(SUB_SLIDER_HP_RATIO);
     }
 
     public static float computeDynamicStep(float baseStepPerTick, float pos, float hpRatio) {
@@ -333,144 +462,128 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         );
     }
 
-    @Override
-    public void addAdditionalSaveData(CompoundTag compound) {
-        super.addAdditionalSaveData(compound);
-        compound.putBoolean("GamingMode", this.isGamingMode());
-        compound.putInt("HealNullifyTicks", this.entityData.get(HEAL_NULLIFY_TICKS));
-        compound.putInt("AntiNullifyTicks", this.entityData.get(ANTI_NULLIFY_TICKS));
-        if (this.homePosition != null) {
-            compound.putDouble("HomeX", this.homePosition.x);
-            compound.putDouble("HomeY", this.homePosition.y);
-            compound.putDouble("HomeZ", this.homePosition.z);
-            compound.putFloat("HomeYaw", this.homeYaw);
+    public static int resolveActiveMainMode(float hpRatio, long gameTime) {
+        if (hpRatio > 0.75F) {
+            return MAIN_MODE_NORMAL;
         }
+        if (hpRatio > 0.50F) {
+            return MAIN_MODE_HEAL;
+        }
+        if (hpRatio > 0.25F) {
+            return MAIN_MODE_ANTI;
+        }
+        long cycle = Math.floorMod(gameTime / LAST_PHASE_ROTATION_TICKS, 2L);
+        return cycle == 0L ? MAIN_MODE_HEAL : MAIN_MODE_ANTI;
     }
 
-    @Override
-    public void readAdditionalSaveData(CompoundTag compound) {
-        super.readAdditionalSaveData(compound);
-        if (compound.contains("GamingMode")) {
-            this.setGamingMode(compound.getBoolean("GamingMode"));
+    public int getActiveMainMode() {
+        int baseMode = resolveActiveMainMode(getHpRatio(), this.level().getGameTime());
+        if (this.isHealNullified() && baseMode == MAIN_MODE_HEAL) {
+            return MAIN_MODE_NORMAL;
         }
-        if (compound.contains("HealNullifyTicks")) {
-            this.entityData.set(HEAL_NULLIFY_TICKS, compound.getInt("HealNullifyTicks"));
+        if (this.isAntiNullified() && baseMode == MAIN_MODE_ANTI) {
+            return MAIN_MODE_NORMAL;
         }
-        if (compound.contains("AntiNullifyTicks")) {
-            this.entityData.set(ANTI_NULLIFY_TICKS, compound.getInt("AntiNullifyTicks"));
-        }
-        if (compound.contains("HomeX") && compound.contains("HomeY") && compound.contains("HomeZ")) {
-            this.homePosition = new Vec3(
-                    compound.getDouble("HomeX"),
-                    compound.getDouble("HomeY"),
-                    compound.getDouble("HomeZ")
-            );
-            this.homeYaw = compound.getFloat("HomeYaw");
-            this.setSpawning(false);
-        }
+        return baseMode;
     }
 
-    public float getHueShift(float partialTick) {
-        if (!this.isGamingMode()) {
-            return 0.0F;
-        }
-        return ((this.tickCount + partialTick) * 0.005F) % 1.0F;
-    }
-
-    @Override
-    protected void registerGoals() {
-        this.goalSelector.addGoal(0, new FloatGoal(this));
-        this.goalSelector.addGoal(1, new InnocentAbyssCombatGoal(this));
-        this.goalSelector.addGoal(2, new LookAtPlayerGoal(this, Player.class, 144.0F));
-
-        this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
-        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, false));
-        // 敵対モブ（カタクリズム等のボスを含む）も自動索敵して攻撃対象にする
-        this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(
-                this, Mob.class, 10, false, false,
-                target -> this.hateManager.isValidCombatTarget(target)
-        ));
-    }
-
+    // =========================================================================
+    // 毎tick更新・3段マルチパート位置同期・共有サブスライダー進行
+    // =========================================================================
     @Override
     public void aiStep() {
-        if (this.isSpawning()) {
-            // spawnアニメーション再生中にゆっくり上昇する
-            this.setDeltaMovement(0.0D, SPAWN_ASCEND_SPEED, 0.0D);
-            super.aiStep();
-            if (!this.level().isClientSide) {
-                this.spawnTimer++;
-                if (this.spawnTimer >= SPAWN_ANIMATION_TICKS) {
-                    this.setSpawning(false);
-                    this.setDeltaMovement(Vec3.ZERO);
-                    // 上昇完了時の座標と向きを「スポーン定位置」として記憶
-                    this.homePosition = this.position();
-                    this.homeYaw = this.getYRot();
-                }
-            }
+        super.aiStep();
+
+        if (!this.hasHomePosition) {
+            this.homePosition = this.position();
+            this.homeYaw = this.getYRot();
+            this.hasHomePosition = true;
+        }
+
+        // クライアント・サーバー双方で3段マルチパート（下部・腰部・上半身）の位置を同期
+        updateMultipartPositions();
+
+        if (this.level().isClientSide) {
             return;
         }
 
-        if (!this.level().isClientSide && this.homePosition == null) {
-            this.homePosition = this.position();
-            this.homeYaw = this.getYRot();
+        if (this.isSpawning()) {
+            this.setDeltaMovement(Vec3.ZERO);
+            this.spawnTimer++;
+            if (this.spawnTimer >= SPAWN_ANIMATION_TICKS) {
+                this.setSpawning(false);
+            }
         }
 
-        super.aiStep();
-    }
-
-    @Override
-    protected void customServerAiStep() {
-        super.customServerAiStep();
-        this.bossEvent.setProgress(this.getHealth() / this.getMaxHealth());
-
-        // 無力化タイマーのカウントダウン
-        int currentHealNullify = this.entityData.get(HEAL_NULLIFY_TICKS);
-        if (currentHealNullify > 0) {
-            this.entityData.set(HEAL_NULLIFY_TICKS, currentHealNullify - 1);
+        int currentNullify = this.entityData.get(NULLIFY_TICKS);
+        if (currentNullify > 0) {
+            this.entityData.set(NULLIFY_TICKS, currentNullify - 1);
         }
-        int currentAntiNullify = this.entityData.get(ANTI_NULLIFY_TICKS);
+
+        int currentAntiNullify = this.entityData.get(NULLIFY_ANTI_TICKS);
         if (currentAntiNullify > 0) {
-            this.entityData.set(ANTI_NULLIFY_TICKS, currentAntiNullify - 1);
+            this.entityData.set(NULLIFY_ANTI_TICKS, currentAntiNullify - 1);
         }
 
-        SharedSliderState state = getSharedSlider(this.level());
+        SharedSliderState shared = getSharedSlider(this.level());
+        shared.activeBosses.add(this);
+        tickSharedSliderIfNeeded(shared);
+        syncFromSharedSlider(shared);
+
+        float hpRatio = getHpRatio();
+        if (hpRatio != this.lastSyncedBossBarProgress) {
+            this.lastSyncedBossBarProgress = hpRatio;
+            this.bossEvent.setProgress(hpRatio);
+        }
+    }
+
+    private void updateMultipartPositions() {
+        float yawRad = this.yBodyRot * Mth.DEG_TO_RAD;
+        double forwardX = -Math.sin(yawRad);
+        double forwardZ = Math.cos(yawRad);
+
+        positionPart(this.lowerPart, forwardX, forwardZ, LOWER_FORWARD_OFFSET, LOWER_Y_OFFSET);
+        positionPart(this.waistPart, forwardX, forwardZ, WAIST_FORWARD_OFFSET, WAIST_Y_OFFSET);
+        positionPart(this.upperPart, forwardX, forwardZ, UPPER_FORWARD_OFFSET, UPPER_Y_OFFSET);
+    }
+
+    private void positionPart(InnocentAbyssPartEntity part, double forwardX, double forwardZ,
+                              double forwardOffset, double yOffset) {
+        part.setOldPosAndRot();
+        part.setPos(
+                this.getX() + forwardX * forwardOffset,
+                this.getY() + yOffset,
+                this.getZ() + forwardZ * forwardOffset
+        );
+    }
+
+    private void tickSharedSliderIfNeeded(SharedSliderState state) {
         long gameTime = this.level().getGameTime();
-        if (state.lastUpdatedGameTime != gameTime) {
-            state.lastUpdatedGameTime = gameTime;
-            tickSharedSubSlider(state);
+        if (state.lastUpdatedGameTime == gameTime) {
+            return;
         }
-        syncFromSharedSlider(state);
-    }
+        state.lastUpdatedGameTime = gameTime;
 
-    private void syncFromSharedSlider(SharedSliderState state) {
-        this.entityData.set(SUB_SLIDER_POS, state.pos);
-        this.entityData.set(SUB_SLIDER_DIR, state.dir);
-        this.entityData.set(SUB_SLIDER_MODE, state.mode);
-        this.entityData.set(SUB_SLIDER_STEP, state.stepPerTick);
-        this.entityData.set(SUB_SLIDER_HP_RATIO, state.hpRatio);
-    }
+        float lowestHpRatio = 1.0F;
+        for (InnocentAbyssEntity boss : state.activeBosses) {
+            if (boss != null && boss.isAlive() && !boss.isRemoved()) {
+                lowestHpRatio = Math.min(lowestHpRatio, boss.getHpRatio());
+            }
+        }
+        state.hpRatio = lowestHpRatio;
 
-    // =========================================================================
-    // ワールド共通サブスライダーの毎tick更新・状態遷移
-    // =========================================================================
-    private void tickSharedSubSlider(SharedSliderState state) {
-        float hpRatio = getLowestWorldBossHpRatio();
-        state.hpRatio = hpRatio;
-        float cycleSeconds = 2.0F + 2.0F * hpRatio;
+        float cycleSeconds = 2.0F + 2.0F * lowestHpRatio;
         state.stepPerTick = 1.0F / (cycleSeconds * 10.0F);
 
         if (state.mode == SUB_MODE_CHANCE) {
             state.timer--;
-
             if (state.timer == 30 || state.timer == 20 || state.timer == 10) {
                 float pitch = 0.9F + (30 - state.timer) * 0.015F;
                 playBossSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 3.5F, pitch);
             }
-
             if (state.timer <= 0) {
                 state.mode = SUB_MODE_COOLDOWN;
-                state.timer = Math.max(1, Math.round((5.0F - 2.0F * hpRatio) * 20.0F));
+                state.timer = getCooldownDurationTicks(lowestHpRatio);
             }
             return;
         }
@@ -480,7 +593,6 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
                 state.pos = Mth.clamp(state.pos + state.dir * SUB_SLIDER_LOCK_STEP_PER_TICK, 0.0F, 1.0F);
                 return;
             }
-
             if (--state.timer <= 0) {
                 state.dir = state.pos <= 0.0F ? 1 : -1;
                 state.mode = SUB_MODE_NORMAL;
@@ -494,7 +606,7 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
             }
         }
 
-        float dynamicStep = computeDynamicStep(state.stepPerTick, state.pos, hpRatio);
+        float dynamicStep = computeDynamicStep(state.stepPerTick, state.pos, lowestHpRatio);
         state.pos += state.dir * dynamicStep;
         if (state.pos >= 1.0F) {
             state.pos = 2.0F - state.pos;
@@ -506,31 +618,30 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         state.pos = Mth.clamp(state.pos, 0.0F, 1.0F);
     }
 
-    private float getLowestWorldBossHpRatio() {
-        float minRatio = getHpRatio();
-        if (this.level() instanceof ServerLevel serverLevel) {
-            for (var entity : serverLevel.getAllEntities()) {
-                if (entity instanceof InnocentAbyssEntity other && other.isAlive()) {
-                    minRatio = Math.min(minRatio, other.getHpRatio());
-                }
-            }
+    private void syncFromSharedSlider(SharedSliderState state) {
+        if (this.entityData.get(SUB_SLIDER_POS) != state.pos) {
+            this.entityData.set(SUB_SLIDER_POS, state.pos);
         }
-        return minRatio;
-    }
-
-    private void playBossSound(SoundEvent sound, float volume, float pitch) {
-        if (!this.level().isClientSide) {
-            Vec3 center = this.getBoundingBox().getCenter();
-            this.level().playSound(null, center.x, center.y, center.z, sound, SoundSource.HOSTILE, volume, pitch);
+        if (this.entityData.get(SUB_SLIDER_DIR) != state.dir) {
+            this.entityData.set(SUB_SLIDER_DIR, state.dir);
         }
-    }
-
-    public float getHpRatio() {
-        return Mth.clamp(this.getHealth() / this.getMaxHealth(), 0.0F, 1.0F);
+        if (this.entityData.get(SUB_SLIDER_MODE) != state.mode) {
+            this.entityData.set(SUB_SLIDER_MODE, state.mode);
+        }
+        if (this.entityData.get(SUB_SLIDER_STEP) != state.stepPerTick) {
+            this.entityData.set(SUB_SLIDER_STEP, state.stepPerTick);
+        }
+        if (this.entityData.get(SUB_SLIDER_HP_RATIO) != state.hpRatio) {
+            this.entityData.set(SUB_SLIDER_HP_RATIO, state.hpRatio);
+        }
     }
 
     private int getChanceDurationTicks(float hpRatio) {
         return Math.max(1, Math.round((2.0F + 2.0F * hpRatio) * 20.0F));
+    }
+
+    private int getCooldownDurationTicks(float hpRatio) {
+        return Math.max(1, Math.round((5.0F - 2.0F * hpRatio) * 20.0F));
     }
 
     private int getLockDurationTicks(float hpRatio) {
@@ -553,115 +664,83 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
     }
 
     // =========================================================================
-    // 被弾時のサブスライダー判定（プレイヤー限定）・メイン形態効果・軽減チェーン
+    // 被弾時のサブスライダー判定 ＆ ダメージ軽減チェーン
     // =========================================================================
     @Override
     public boolean hurt(DamageSource source, float amount) {
         if (!this.level().isClientSide && !this.isSpawning() && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
             if (amount > 0.0F) {
-                if (source.getEntity() instanceof LivingEntity attacker) {
-                    this.hateManager.addThreat(attacker, amount);
+                SharedSliderState state = getSharedSlider(this.level());
+                float worldHpRatio = state.hpRatio;
+                int mode = state.mode;
+
+                if (mode == SUB_MODE_LOCKED) {
+                    state.timer = getLockDurationTicks(worldHpRatio);
+                    syncFromSharedSlider(state);
+                    playBossSound(SoundEvents.ANVIL_LAND, 2.0F, 0.75F);
+                    return false;
                 }
 
-                // プレイヤーからの攻撃のみサブゲージのシステムを適用する（モブの攻撃は対象外）
-                if (source.getEntity() instanceof Player) {
-                    SharedSliderState state = getSharedSlider(this.level());
-                    float worldHpRatio = getLowestWorldBossHpRatio();
-                    boolean isValidHitFrame = (this.invulnerableTime <= 10 || amount > this.lastHurt);
+                if (mode == SUB_MODE_COOLDOWN) {
+                    state.dir = state.pos < 0.5F ? -1 : 1;
+                    state.mode = SUB_MODE_LOCKED;
+                    state.timer = getLockDurationTicks(worldHpRatio);
+                    syncFromSharedSlider(state);
+                    playBossSound(SoundEvents.ANVIL_LAND, 2.5F, 0.75F);
+                    return false;
+                }
 
-                    if (state.mode == SUB_MODE_LOCKED) {
-                        state.timer = getLockDurationTicks(worldHpRatio);
-                        syncFromSharedSlider(state);
-                        if (isValidHitFrame) {
-                            applyMainModePhaseEffects(source, amount, 0.0F);
-                        }
-                        return false;
-                    }
-
-                    if (state.mode == SUB_MODE_COOLDOWN) {
-                        state.dir = state.pos < 0.5F ? -1 : 1;
-                        state.mode = SUB_MODE_LOCKED;
-                        state.timer = getLockDurationTicks(worldHpRatio);
-                        syncFromSharedSlider(state);
-                        playBossSound(SoundEvents.WITHER_BREAK_BLOCK, 4.0F, 1.0F);
-                        if (isValidHitFrame) {
-                            applyMainModePhaseEffects(source, amount, 0.0F);
-                        }
-                        return false;
-                    }
-
-                    float subMult = getSubSliderDamageMultiplier();
-
-                    if (isValidHitFrame) {
-                        applyMainModePhaseEffects(source, amount, subMult);
-                    }
-
-                    if (state.mode == SUB_MODE_NORMAL && subMult <= 0.0F) {
-                        return false;
-                    }
+                if (mode == SUB_MODE_NORMAL && getSubSliderDamageMultiplier() <= 0.0F) {
+                    return false;
                 }
             }
         }
         return super.hurt(source, amount);
     }
 
-    private void applyMainModePhaseEffects(DamageSource source, float rawPlayerDamage, float subPassMultiplier) {
-        if (rawPlayerDamage <= 0.0F || source.is(DamageTypes.THORNS)) {
-            return;
-        }
-
-        // getActiveMainMode() は無力化中の対象モードを自動的に MAIN_MODE_NORMAL へ変換する
-        int activeMode = getActiveMainMode();
-        if (activeMode == MAIN_MODE_NORMAL) {
-            return;
-        }
-
-        float deductedRatio = Mth.clamp(1.0F - subPassMultiplier, 0.0F, 1.0F);
-        if (deductedRatio <= 0.0F) {
-            return;
-        }
-
-        if (activeMode == MAIN_MODE_HEAL && this.isAlive()) {
-            float healAmount = deductedRatio * rawPlayerDamage;
-            if (healAmount > 0.0F) {
-                this.heal(healAmount);
-                this.bossEvent.setProgress(this.getHealth() / this.getMaxHealth());
-            }
-        }
-
-        if (activeMode == MAIN_MODE_ANTI) {
-            float reflectedDamage = deductedRatio * rawPlayerDamage;
-            if (reflectedDamage > 0.0F) {
-                Entity attacker = source.getEntity();
-                if (attacker instanceof Player player && player.isAlive()) {
-                    player.hurt(this.damageSources().thorns(this), reflectedDamage);
-                }
-            }
-        }
-    }
-
     @Override
     protected void actuallyHurt(DamageSource damageSource, float damageAmount) {
-        if (!damageSource.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-            // プレイヤーからの攻撃のみサブスライダー倍率とチャンス移行を適用（モブは対象外）
-            if (damageSource.getEntity() instanceof Player) {
-                float subMult = getSubSliderDamageMultiplier();
-                damageAmount *= subMult;
+        if (this.isInvulnerableTo(damageSource)) {
+            return;
+        }
 
-                if (!this.level().isClientSide && damageAmount > 0.0F) {
-                    SharedSliderState state = getSharedSlider(this.level());
-                    if (state.mode == SUB_MODE_NORMAL) {
-                        state.mode = SUB_MODE_CHANCE;
-                        state.timer = getChanceDurationTicks(getLowestWorldBossHpRatio());
-                        syncFromSharedSlider(state);
-                        playBossSound(SoundEvents.GENERIC_EXPLODE.value(), 4.0F, 1.0F);
-                        playBossSound(SoundEvents.PLAYER_LEVELUP, 4.0F, 1.0F);
+        boolean isBypassesInvul = damageSource.is(DamageTypeTags.BYPASSES_INVULNERABILITY)
+                || damageSource.is(DamageTypes.GENERIC_KILL);
+
+        if (!isBypassesInvul) {
+            float passRatio = getSubSliderDamageMultiplier();
+            float rawIncoming = damageAmount;
+            float deducted = rawIncoming * (1.0F - passRatio);
+            damageAmount = rawIncoming * passRatio;
+
+            if (!this.level().isClientSide) {
+                SharedSliderState state = getSharedSlider(this.level());
+
+                int activeMode = getActiveMainMode();
+                if (activeMode == MAIN_MODE_HEAL && deducted > 0.0F) {
+                    this.heal(deducted);
+                } else if (activeMode == MAIN_MODE_ANTI && deducted > 0.0F) {
+                    if (damageSource.getEntity() instanceof LivingEntity attacker && attacker != this) {
+                        attacker.hurt(this.damageSources().thorns(this), deducted);
                     }
+                }
+
+                if (damageAmount > 0.0F && state.mode == SUB_MODE_NORMAL) {
+                    state.mode = SUB_MODE_CHANCE;
+                    state.timer = getChanceDurationTicks(state.hpRatio);
+                    syncFromSharedSlider(state);
+                    playBossSound(SoundEvents.GENERIC_EXPLODE.value(), 4.0F, 1.0F);
+                    playBossSound(SoundEvents.PLAYER_LEVELUP, 4.0F, 1.0F);
+                }
+
+                if (damageSource.getEntity() instanceof LivingEntity attacker) {
+                    this.hateManager.addThreat(attacker, rawIncoming);
                 }
             }
 
             damageAmount = applyDamageCaps(damageAmount);
         }
+
         super.actuallyHurt(damageSource, damageAmount);
     }
 
@@ -684,12 +763,61 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
         return INFLATION_CAP_BASE + INFLATION_CAP_SCALE * (float) Math.log(1.0D + (inflationExcess / INFLATION_CAP_SCALE));
     }
 
+    private void playBossSound(SoundEvent sound, float volume, float pitch) {
+        if (this.level() instanceof ServerLevel serverLevel) {
+            Vec3 center = this.getBoundingBox().getCenter();
+            serverLevel.playSound(null, center.x, center.y, center.z, sound, SoundSource.HOSTILE, volume, pitch);
+        }
+    }
+
     @Override
     public boolean isInvulnerableTo(DamageSource source) {
         if (this.isSpawning() && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
             return true;
         }
         return super.isInvulnerableTo(source);
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putBoolean("GamingMode", isGamingMode());
+        tag.putInt("NullifyTicks", this.entityData.get(NULLIFY_TICKS));
+        tag.putInt("NullifyAntiTicks", this.entityData.get(NULLIFY_ANTI_TICKS));
+        tag.putInt("SpawnTimer", this.spawnTimer);
+        tag.putBoolean("IsSpawning", isSpawning());
+        if (this.hasHomePosition) {
+            tag.putBoolean("HasHome", true);
+            tag.putDouble("HomeX", this.homePosition.x);
+            tag.putDouble("HomeY", this.homePosition.y);
+            tag.putDouble("HomeZ", this.homePosition.z);
+            tag.putFloat("HomeYaw", this.homeYaw);
+        }
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        if (tag.contains("GamingMode")) {
+            setGamingMode(tag.getBoolean("GamingMode"));
+        }
+        if (tag.contains("NullifyTicks")) {
+            this.entityData.set(NULLIFY_TICKS, tag.getInt("NullifyTicks"));
+        }
+        if (tag.contains("NullifyAntiTicks")) {
+            this.entityData.set(NULLIFY_ANTI_TICKS, tag.getInt("NullifyAntiTicks"));
+        }
+        if (tag.contains("SpawnTimer")) {
+            this.spawnTimer = tag.getInt("SpawnTimer");
+        }
+        if (tag.contains("IsSpawning")) {
+            setSpawning(tag.getBoolean("IsSpawning"));
+        }
+        if (tag.getBoolean("HasHome")) {
+            this.homePosition = new Vec3(tag.getDouble("HomeX"), tag.getDouble("HomeY"), tag.getDouble("HomeZ"));
+            this.homeYaw = tag.getFloat("HomeYaw");
+            this.hasHomePosition = true;
+        }
     }
 
     @Override
@@ -723,7 +851,7 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
             }
             String attackAnim = this.getAttackAnimation();
             if (!attackAnim.isEmpty()) {
-                return state.setAndContinue(RawAnimation.begin().thenPlay(attackAnim));
+                return state.setAndContinue(RawAnimation.begin().thenLoop(attackAnim));
             }
             return PlayState.STOP;
         }));

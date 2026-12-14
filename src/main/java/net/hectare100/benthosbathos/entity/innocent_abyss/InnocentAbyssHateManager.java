@@ -13,6 +13,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,8 @@ import java.util.UUID;
 
 public class InnocentAbyssHateManager {
     private static final double BASIN_RANGE = 144.0D;
+    private static final double BASIN_RANGE_SQR = BASIN_RANGE * BASIN_RANGE;
+    private static final long TARGET_CACHE_INTERVAL_TICKS = 10L;
 
     private final InnocentAbyssEntity boss;
     private final Map<UUID, Float> threatMap = new HashMap<>();
@@ -29,13 +32,13 @@ public class InnocentAbyssHateManager {
     private int consecutiveFocusCount = 0;
     private int nextReevaluateTicks = 60;
 
+    private List<LivingEntity> cachedBasinTargets = Collections.emptyList();
+    private long lastCacheGameTime = -100L;
+
     public InnocentAbyssHateManager(InnocentAbyssEntity boss) {
         this.boss = boss;
     }
 
-    /**
-     * 攻撃対象として有効か判定する（プレイヤー、または同族以外の敵対モブ限定）
-     */
     public boolean isValidCombatTarget(@Nullable LivingEntity entity) {
         if (entity == null || !entity.isAlive() || entity.isRemoved() || entity == this.boss) {
             return false;
@@ -46,13 +49,9 @@ public class InnocentAbyssHateManager {
         if (entity instanceof Player player) {
             return !player.isSpectator() && !player.isCreative();
         }
-        // 敵対モブ（Enemyインターフェース実装、またはMONSTERカテゴリ）に限定
         return entity instanceof Enemy || entity.getType().getCategory() == MobCategory.MONSTER;
     }
 
-    /**
-     * 被弾時に攻撃者（プレイヤー・敵対モブ）へヘイトを加算する
-     */
     public void addThreat(@Nullable LivingEntity attacker, float amount) {
         if (isValidCombatTarget(attacker)) {
             UUID id = attacker.getUUID();
@@ -62,15 +61,11 @@ public class InnocentAbyssHateManager {
         }
     }
 
-    /**
-     * 毎tickのヘイト減衰と変則リターゲット判定
-     */
     public void tick(boolean isAttacking) {
         if (!(this.boss.level() instanceof ServerLevel)) {
             return;
         }
 
-        // 20tick（1秒）ごとに蓄積ヘイトを減衰させ、0.5以下になったエントリを削除
         if (this.boss.tickCount % 20 == 0 && !this.threatMap.isEmpty()) {
             this.threatMap.replaceAll((uuid, val) -> val * 0.88F - 1.5F);
             this.threatMap.entrySet().removeIf(entry -> entry.getValue() <= 0.5F);
@@ -87,9 +82,6 @@ public class InnocentAbyssHateManager {
         }
     }
 
-    /**
-     * 攻撃アクション完了直後に呼び出し、確率で次の標的へ視線を移す
-     */
     public void onAttackFinished() {
         if (this.boss.getRandom().nextFloat() < 0.50F) {
             reevaluateTarget();
@@ -101,11 +93,8 @@ public class InnocentAbyssHateManager {
         this.nextReevaluateTicks = 50 + this.boss.getRandom().nextInt(81);
     }
 
-    /**
-     * 盆地内の有効ターゲット（プレイヤー＋敵対モブ）を蓄積ヘイトが高い順に並べて返す
-     */
     public List<LivingEntity> getTargetsSortedByThreat() {
-        List<LivingEntity> targets = findValidTargetsInBasin();
+        List<LivingEntity> targets = new ArrayList<>(getCachedValidTargetsInBasin());
         LivingEntity currentTarget = this.boss.getTarget();
 
         targets.sort((a, b) -> {
@@ -116,9 +105,6 @@ public class InnocentAbyssHateManager {
         return targets;
     }
 
-    /**
-     * 互換用（プレイヤーのみ欲しい場合）
-     */
     public List<Player> getPlayersSortedByThreat() {
         List<Player> players = new ArrayList<>();
         for (LivingEntity target : getTargetsSortedByThreat()) {
@@ -129,11 +115,8 @@ public class InnocentAbyssHateManager {
         return players;
     }
 
-    /**
-     * 盆地内の全有効ターゲットから動的重み付き抽選でターゲットを決定する
-     */
     public void reevaluateTarget() {
-        List<LivingEntity> candidates = findValidTargetsInBasin();
+        List<LivingEntity> candidates = getCachedValidTargetsInBasin();
         if (candidates.isEmpty()) {
             this.boss.setTarget(null);
             this.lastFocusedTargetId = null;
@@ -151,7 +134,6 @@ public class InnocentAbyssHateManager {
         RandomSource rand = this.boss.getRandom();
         Vec3 home = this.boss.getHomePosition();
 
-        // 約30%の確率で「気まぐれ視線変更」：直前まで狙っていた相手以外からランダム選出
         if (this.lastFocusedTargetId != null && rand.nextFloat() < 0.30F) {
             List<LivingEntity> others = new ArrayList<>();
             for (LivingEntity e : candidates) {
@@ -214,12 +196,20 @@ public class InnocentAbyssHateManager {
         }
     }
 
-    private List<LivingEntity> findValidTargetsInBasin() {
-        Vec3 home = this.boss.getHomePosition();
-        AABB basinBox = new AABB(home, home).inflate(BASIN_RANGE);
-        return this.boss.level().getEntitiesOfClass(
-                LivingEntity.class, basinBox,
-                e -> isValidCombatTarget(e) && e.distanceToSqr(home) <= BASIN_RANGE * BASIN_RANGE
-        );
+    private List<LivingEntity> getCachedValidTargetsInBasin() {
+        long now = this.boss.level().getGameTime();
+        if (now - this.lastCacheGameTime >= TARGET_CACHE_INTERVAL_TICKS) {
+            Vec3 home = this.boss.getHomePosition();
+            AABB basinBox = new AABB(home, home).inflate(BASIN_RANGE);
+            this.cachedBasinTargets = this.boss.level().getEntitiesOfClass(
+                    LivingEntity.class, basinBox,
+                    e -> isValidCombatTarget(e) && e.distanceToSqr(home) <= BASIN_RANGE_SQR
+            );
+            this.lastCacheGameTime = now;
+        } else {
+            // キャッシュ期間中は死亡・消滅した個体だけ軽量フィルタで除外
+            this.cachedBasinTargets.removeIf(e -> !isValidCombatTarget(e));
+        }
+        return this.cachedBasinTargets;
     }
 }

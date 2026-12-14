@@ -89,6 +89,36 @@ public class BenthosBathosClient {
                 ConceiterProjectileRenderer::new);
 
         event.registerEntityRenderer(ModEntities.BLAZE_LEAP_EXPLOSION.get(), BlazeLeapExplosionRenderer::new);
+
+        // 無垢なる深淵：シンクホール召喚儀式の暗黒煙柱・結界レンダラー
+        event.registerEntityRenderer(
+                ModEntities.SINKHOLE_RITUAL.get(),
+                SinkholeRitualRenderer::new
+        );
+
+        // 無垢なる深淵：地割れ波打ちブロック演出
+        event.registerEntityRenderer(
+                ModEntities.ABYSSAL_GROUND_WAVE_BLOCK.get(),
+                AbyssalGroundWaveBlockRenderer::new
+        );
+
+        // 星卸しゲート召喚儀式
+        event.registerEntityRenderer(
+                ModEntities.GATE_RITUAL.get(),
+                GateRitualRenderer::new
+        );
+
+        event.registerEntityRenderer(ModEntities.GATE_RITUAL.get(), GateRitualRenderer::new);
+
+        event.registerBlockEntityRenderer(
+                net.hectare100.benthosbathos.registry.ModBlockEntities.STARFALL_PORTAL.get(),
+                net.hectare100.benthosbathos.client.renderer.StarfallPortalBlockEntityRenderer::new
+        );
+        event.registerEntityRenderer(
+                net.hectare100.benthosbathos.registry.ModEntities.ABYSSAL_FALL_ANCHOR.get(),
+                net.minecraft.client.renderer.entity.NoopRenderer::new
+        );
+
     }
 
     // =========================================================================
@@ -172,6 +202,7 @@ public class BenthosBathosClient {
                 return this.renderer;
             }
         }, ModItems.ABYSSALITE_INGOT.get());
+
     }
 
     // =========================================================================
