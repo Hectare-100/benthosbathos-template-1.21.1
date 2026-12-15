@@ -6,6 +6,7 @@ import io.redspace.ironsspellbooks.api.registry.SchoolRegistry;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
 import net.hectare100.benthosbathos.entity.InnocentAbyssEntity;
 import net.hectare100.benthosbathos.registry.*;
+import net.hectare100.benthosbathos.world.ModChunkGenerators;
 import net.hectare100.benthosbathos.worldgen.BlackSeaBiomeSource;
 import net.hectare100.benthosbathos.worldgen.BlackSeaRegion;
 import net.hectare100.benthosbathos.worldgen.BlackSeaSurfaceRules;
@@ -78,6 +79,7 @@ public class BenthosBathos {
         ModFluids.register(modEventBus);
         ModDataComponents.register(modEventBus);
         ModFeatures.register(modEventBus);
+        ModChunkGenerators.register(modEventBus);
 
         // --- 2. エンティティ本体・パーティクルの登録 ---
         ModEntities.register(modEventBus);

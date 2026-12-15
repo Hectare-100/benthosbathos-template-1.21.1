@@ -1,0 +1,11 @@
+{
+  "type": "benthosbathos:starfall_0",
+  "generator": {
+    "type": "benthosbathos:starfall_test",
+    "layer_index": 0,
+    "biome_source": {
+      "type": "minecraft:fixed",
+      "biome": "minecraft:plains"
+    }
+  }
+}

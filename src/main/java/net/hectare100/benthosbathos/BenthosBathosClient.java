@@ -14,6 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.client.renderer.FogRenderer;
+import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.chat.Component;
@@ -117,7 +118,11 @@ public class BenthosBathosClient {
         event.registerEntityRenderer(
                 net.hectare100.benthosbathos.registry.ModEntities.ABYSSAL_FALL_ANCHOR.get(),
                 net.minecraft.client.renderer.entity.NoopRenderer::new
+
+
         );
+        event.registerEntityRenderer(ModEntities.GATE_RITUAL.get(), GateRitualRenderer::new);
+        event.registerEntityRenderer(ModEntities.ABYSSAL_FALL_ANCHOR.get(), NoopRenderer::new);
 
     }
 

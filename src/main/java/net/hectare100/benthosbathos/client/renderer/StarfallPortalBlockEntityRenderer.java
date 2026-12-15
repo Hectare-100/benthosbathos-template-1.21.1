@@ -1,16 +1,17 @@
 package net.hectare100.benthosbathos.client.renderer;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexSorting;
 import net.hectare100.benthosbathos.block.entity.StarfallPortalBlockEntity;
+import net.hectare100.benthosbathos.client.AbyssalFallClientHandler;
 import net.hectare100.benthosbathos.registry.ModBlocks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
@@ -22,13 +23,12 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
 import org.lwjgl.opengl.GL11;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -39,64 +39,56 @@ import java.util.Set;
 public class StarfallPortalBlockEntityRenderer implements BlockEntityRenderer<StarfallPortalBlockEntity> {
 
     public static final float MOUTH_Y = 0.90F;
-    private static final float VISIBLE_SHAFT_DEPTH = 52.0F;
-    private static final double DETAIL_DISTANCE_SQ = 64.0 * 64.0;
-    private static final double MAX_RENDER_DISTANCE_SQ = 128.0 * 128.0;
+    private static final int SHAFT_VISIBLE_DEPTH = 64;
+    private static final int SHAFT_CEILING_HEIGHT = 36;
 
-    // フレームごとの重複描画防止
-    private static int cachedLevelHash = 0;
-    private static long lastRenderGameTime = Long.MIN_VALUE;
-    private static float lastRenderPartialTick = -1.0F;
-    private static final Set<Long> renderedClustersThisFrame = new HashSet<>();
+    // 暗がり・最深部のベース色（非常に暗い深淵の濃紫）
+    private static final float AMBIENT_DARK_R = 0.022F;
+    private static final float AMBIENT_DARK_G = 0.004F;
+    private static final float AMBIENT_DARK_B = 0.056F;
 
-    // ポータル中心を基準としたGPU常駐VBOキャッシュ
     private static final Map<Long, PortalCluster> CLUSTER_MAP = new HashMap<>();
-    private static final Map<Long, PortalCluster> CELL_LOOKUP = new HashMap<>();
+    private static final Map<Long, Long> CELL_TO_ANCHOR = new HashMap<>();
+    private static final Set<Long> RENDERED_ANCHORS_THIS_FRAME = new HashSet<>();
+    private static long lastRenderedFrameId = Long.MIN_VALUE;
 
-    private static final FrustumIntersection FRUSTUM = new FrustumIntersection();
-    private static final Matrix4f WORLD_MODEL_VIEW = new Matrix4f();
-    private static final Matrix4f CLIP_MATRIX = new Matrix4f();
-
-    /**
-     * 隣接する同一直線上の縁を結合した連続壁面データ（アンカー相対座標）
-     */
-    private record MergedWallSegment(float x0, float z0, float x1, float z1, float length) {}
+    private record BoundaryEdge(
+            float x0, float z0, float x1, float z1,
+            int bx, int bz,
+            float faceShade
+    ) {}
 
     private static final class PortalCluster {
-        final long clusterId;
-        final BlockPos portalAnchor; // ポータル中心を基準とする固定アンカー座標
-        final long builtGameTime;
-        final float minRelX;
-        final float minRelZ;
-        final float maxRelX;
-        final float maxRelZ;
-        final VertexBuffer mouthVbo;
-        final VertexBuffer shaftBaseVbo;
-        final VertexBuffer shaftAuraVbo;
+        final BlockPos anchor;
+        final List<BlockPos> cells;
+        final List<BoundaryEdge> edges;
+        final int minRelX;
+        final int minRelZ;
+        final int maxRelX;
+        final int maxRelZ;
+        long lastValidatedTick = -1L;
 
-        PortalCluster(long clusterId, BlockPos portalAnchor, long builtGameTime,
-                      float minRelX, float minRelZ, float maxRelX, float maxRelZ,
-                      VertexBuffer mouthVbo, VertexBuffer shaftBaseVbo, VertexBuffer shaftAuraVbo) {
-            this.clusterId = clusterId;
-            this.portalAnchor = portalAnchor;
-            this.builtGameTime = builtGameTime;
+        PortalCluster(BlockPos anchor, List<BlockPos> cells, List<BoundaryEdge> edges,
+                      int minRelX, int minRelZ, int maxRelX, int maxRelZ) {
+            this.anchor = anchor;
+            this.cells = cells;
+            this.edges = edges;
             this.minRelX = minRelX;
             this.minRelZ = minRelZ;
             this.maxRelX = maxRelX;
             this.maxRelZ = maxRelZ;
-            this.mouthVbo = mouthVbo;
-            this.shaftBaseVbo = shaftBaseVbo;
-            this.shaftAuraVbo = shaftAuraVbo;
-        }
-
-        void close() {
-            if (mouthVbo != null) mouthVbo.close();
-            if (shaftBaseVbo != null) shaftBaseVbo.close();
-            if (shaftAuraVbo != null) shaftAuraVbo.close();
         }
     }
 
     public StarfallPortalBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
+    }
+
+    public static boolean ensureStencilReady() {
+        RenderTarget mainTarget = Minecraft.getInstance().getMainRenderTarget();
+        if (!mainTarget.isStencilEnabled()) {
+            mainTarget.enableStencil();
+        }
+        return mainTarget.isStencilEnabled();
     }
 
     @Override
@@ -106,15 +98,15 @@ public class StarfallPortalBlockEntityRenderer implements BlockEntityRenderer<St
 
     @Override
     public int getViewDistance() {
-        return 128;
+        return 96;
     }
 
     @Override
     public AABB getRenderBoundingBox(StarfallPortalBlockEntity blockEntity) {
         BlockPos pos = blockEntity.getBlockPos();
         return new AABB(
-                pos.getX() - 8.0, pos.getY() - 2.0, pos.getZ() - 8.0,
-                pos.getX() + 9.0, pos.getY() + 1.0, pos.getZ() + 9.0
+                pos.getX() - 16.0, pos.getY() - SHAFT_VISIBLE_DEPTH - 2.0, pos.getZ() - 16.0,
+                pos.getX() + 17.0, pos.getY() + 2.0, pos.getZ() + 17.0
         );
     }
 
@@ -124,465 +116,396 @@ public class StarfallPortalBlockEntityRenderer implements BlockEntityRenderer<St
         Level level = blockEntity.getLevel();
         if (level == null) return;
 
-        int levelHash = System.identityHashCode(level);
-        if (levelHash != cachedLevelHash) {
-            clearAllClusters();
-            cachedLevelHash = levelHash;
+        if (bufferSource instanceof MultiBufferSource.BufferSource batchSource) {
+            batchSource.endBatch();
         }
 
-        long gameTime = level.getGameTime();
-        if (gameTime != lastRenderGameTime || Math.abs(partialTick - lastRenderPartialTick) > 1.0E-4F) {
-            lastRenderGameTime = gameTime;
-            lastRenderPartialTick = partialTick;
-            renderedClustersThisFrame.clear();
-        }
+        renderPortalAtBlock(level, blockEntity.getBlockPos(), partialTick, poseStack);
+    }
 
-        BlockPos currentPos = blockEntity.getBlockPos();
-        long posKey = currentPos.asLong();
+    public static void renderPortalAtBlock(Level level, BlockPos anyPortalCell, float partialTick, PoseStack poseStack) {
+        if (level == null) return;
 
-        // 1. ポータル本体を基準にしたクラスタ取得（同一フレーム内の重複描画を防止）
-        PortalCluster cluster = CELL_LOOKUP.get(posKey);
-        if (cluster != null && renderedClustersThisFrame.contains(cluster.clusterId)) {
-            return;
-        }
-        if (cluster == null || (gameTime - cluster.builtGameTime) >= 100L) {
-            cluster = buildOrUpdateCluster(level, blockEntity, currentPos, gameTime);
-        }
-        if (cluster == null || !renderedClustersThisFrame.add(cluster.clusterId)) {
-            return;
-        }
-
-        // 2. ポータル基準座標（portalAnchor）からプレイヤーまでの距離を判定
         Minecraft mc = Minecraft.getInstance();
-        Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
-        double anchorCenterX = cluster.portalAnchor.getX() + 0.5;
-        double anchorSurfaceY = cluster.portalAnchor.getY() + MOUTH_Y;
-        double anchorCenterZ = cluster.portalAnchor.getZ() + 0.5;
-
-        double dxCam = anchorCenterX - camPos.x;
-        double dyCam = anchorSurfaceY - camPos.y;
-        double dzCam = anchorCenterZ - camPos.z;
-        double distSq = dxCam * dxCam + dyCam * dyCam + dzCam * dzCam;
-        if (distSq > MAX_RENDER_DISTANCE_SQ) {
+        RenderTarget mainTarget = mc.getMainRenderTarget();
+        if (!mainTarget.isStencilEnabled()) {
+            mainTarget.enableStencil();
             return;
         }
 
-        // 3. 描画行列を「ポータル基準アンカー」へ正確に合わせる（RenderSystemのカメラ回転行列も合成）
+        long frameId = mc.levelRenderer != null ? mc.levelRenderer.getTicks() * 1000L + Float.floatToIntBits(partialTick) : System.nanoTime();
+        if (frameId != lastRenderedFrameId) {
+            lastRenderedFrameId = frameId;
+            RENDERED_ANCHORS_THIS_FRAME.clear();
+        }
+
+        PortalCluster cluster = getOrBuildCluster(level, anyPortalCell);
+        if (cluster == null || cluster.cells.isEmpty()) return;
+
+        long anchorKey = cluster.anchor.asLong();
+        if (!RENDERED_ANCHORS_THIS_FRAME.add(anchorKey)) {
+            return;
+        }
+
+        Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
+        boolean isFallingInThisPortal = AbyssalFallClientHandler.isFallingInPortal(cluster.anchor);
+
+        double relCamX = camPos.x - cluster.anchor.getX();
+        double relCamZ = camPos.z - cluster.anchor.getZ();
+        boolean cameraBelowMouthInsidePortal = !isFallingInThisPortal
+                && relCamX >= cluster.minRelX - 0.15 && relCamX <= cluster.maxRelX + 1.15
+                && relCamZ >= cluster.minRelZ - 0.15 && relCamZ <= cluster.maxRelZ + 1.15
+                && camPos.y >= cluster.anchor.getY() - 1.2
+                && camPos.y <= cluster.anchor.getY() + MOUTH_Y + 0.08;
+
+        boolean insideShaftView = isFallingInThisPortal || cameraBelowMouthInsidePortal;
+
         poseStack.pushPose();
         poseStack.translate(
-                cluster.portalAnchor.getX() - currentPos.getX(),
-                cluster.portalAnchor.getY() - currentPos.getY(),
-                cluster.portalAnchor.getZ() - currentPos.getZ()
+                cluster.anchor.getX() - anyPortalCell.getX(),
+                cluster.anchor.getY() - anyPortalCell.getY(),
+                cluster.anchor.getZ() - anyPortalCell.getZ()
         );
-        WORLD_MODEL_VIEW.set(RenderSystem.getModelViewMatrix()).mul(poseStack.last().pose());
-        Matrix4f projection = RenderSystem.getProjectionMatrix();
+        Matrix4f pose = poseStack.last().pose();
 
-        // 視錐台（Frustum）カリング：ポータル開口部が画面の視界に入っていなければ描画しない
-        CLIP_MATRIX.set(projection).mul(WORLD_MODEL_VIEW);
-        FRUSTUM.set(CLIP_MATRIX);
-        if (!FRUSTUM.testAab(
-                cluster.minRelX - 0.25F, MOUTH_Y - 0.25F, cluster.minRelZ - 0.25F,
-                cluster.maxRelX + 0.25F, MOUTH_Y + 0.25F, cluster.maxRelZ + 0.25F
-        )) {
-            poseStack.popPose();
-            return;
-        }
+        float time = (level.getGameTime() + partialTick) * 0.085F;
+        float wallRiseOffset = isFallingInThisPortal ? AbyssalFallClientHandler.getCurrentWallRiseOffset(partialTick) : 0.0F;
+        float camRelY = (float) (camPos.y - cluster.anchor.getY());
 
-        if (bufferSource instanceof MultiBufferSource.BufferSource bs) {
-            bs.endBatch();
-        }
-
-        // 4. プレイヤーから64マス以上離れている場合、またはポータル面より下にいる場合は完全に簡略化描画
-        RenderTarget mainTarget = mc.getMainRenderTarget();
-        boolean farSimplified = (distSq >= DETAIL_DISTANCE_SQ)
-                || (camPos.y <= anchorSurfaceY - 0.05)
-                || !mainTarget.isStencilEnabled();
-
-        if (farSimplified) {
-            renderSimplifiedFlatPortal(cluster, WORLD_MODEL_VIEW, projection);
-            poseStack.popPose();
-            return;
-        }
-
-        // 5. 64マス以内：ステンシル型抜き＋自動結合された連続側面による深淵グラデーション描画
-        GL11.glEnable(GL11.GL_STENCIL_TEST);
-        GL11.glStencilMask(0xFF);
-        GL11.glClearStencil(0);
-        GL11.glClear(GL11.GL_STENCIL_BUFFER_BIT);
-        GL11.glStencilFunc(GL11.GL_ALWAYS, 1, 0xFF);
-        GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_REPLACE);
-
-        RenderSystem.colorMask(false, false, false, false);
-        RenderSystem.depthMask(false);
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthFunc(GL11.GL_LEQUAL);
+        RenderSystem.disableBlend();
         RenderSystem.disableCull();
-        GL11.glDepthRange(0.0, 1.0);
+        RenderSystem.enableDepthTest();
 
-        cluster.mouthVbo.bind();
-        cluster.mouthVbo.drawWithShader(WORLD_MODEL_VIEW, projection, GameRenderer.getPositionShader());
+        if (!insideShaftView) {
+            GL11.glEnable(GL11.GL_STENCIL_TEST);
+            GL11.glStencilMask(0xFF);
+            GL11.glClearStencil(0);
+            GL11.glClear(GL11.GL_STENCIL_BUFFER_BIT);
+            GL11.glStencilFunc(GL11.GL_ALWAYS, 1, 0xFF);
+            GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_REPLACE);
 
-        // ステンシル内側の深度を 1.0 にリセットして下のブロックを非表示化
-        GL11.glStencilFunc(GL11.GL_EQUAL, 1, 0xFF);
-        GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_KEEP);
-        RenderSystem.depthMask(true);
-        RenderSystem.depthFunc(GL11.GL_ALWAYS);
-        GL11.glDepthRange(1.0, 1.0);
+            RenderSystem.colorMask(false, false, false, false);
+            RenderSystem.depthMask(false);
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            drawMouthMaskQuads(pose, cluster);
 
-        cluster.mouthVbo.drawWithShader(WORLD_MODEL_VIEW, projection, GameRenderer.getPositionShader());
-        VertexBuffer.unbind();
+            GL11.glStencilFunc(GL11.GL_EQUAL, 1, 0xFF);
+            GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_KEEP);
+            writeNdcDepthQuad(0.9998F);
 
-        // ベース深淵グラデーション層（結合済みの連続側面 VBO）
-        GL11.glDepthRange(0.0, 1.0);
-        RenderSystem.colorMask(true, true, true, true);
-        RenderSystem.depthMask(true);
-        RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            RenderSystem.colorMask(true, true, true, true);
+            RenderSystem.depthMask(true);
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            drawShaftWallsAndAbyssFloor(pose, cluster, time, 0.0F, MOUTH_Y, false);
+
+            RenderSystem.colorMask(false, false, false, false);
+            RenderSystem.depthMask(true);
+            RenderSystem.depthFunc(GL11.GL_ALWAYS);
+            drawMouthMaskQuads(pose, cluster);
+
+            RenderSystem.colorMask(true, true, true, true);
+            GL11.glStencilMask(0x00);
+            GL11.glDisable(GL11.GL_STENCIL_TEST);
+        } else {
+            writeNdcDepthQuad(0.9998F);
+
+            RenderSystem.colorMask(true, true, true, true);
+            RenderSystem.depthMask(true);
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            float referenceY = Math.min(MOUTH_Y, camRelY + 1.2F);
+            drawShaftWallsAndAbyssFloor(pose, cluster, time, wallRiseOffset, referenceY, true);
+        }
+
         RenderSystem.enableCull();
-        RenderSystem.disableBlend();
-
-        cluster.shaftBaseVbo.bind();
-        cluster.shaftBaseVbo.drawWithShader(WORLD_MODEL_VIEW, projection, GameRenderer.getPositionColorShader());
-        VertexBuffer.unbind();
-
-        // 開口縁からの発光オーラ・グラデーション効果層（結合済みの連続側面 VBO）
-        RenderSystem.enableBlend();
-        RenderSystem.blendFuncSeparate(
-                GlStateManager.SourceFactor.SRC_ALPHA,
-                GlStateManager.DestFactor.ONE,
-                GlStateManager.SourceFactor.ONE,
-                GlStateManager.DestFactor.ZERO
-        );
-        RenderSystem.depthMask(false);
-
-        cluster.shaftAuraVbo.bind();
-        cluster.shaftAuraVbo.drawWithShader(WORLD_MODEL_VIEW, projection, GameRenderer.getPositionColorShader());
-        VertexBuffer.unbind();
-
+        RenderSystem.depthFunc(GL11.GL_LEQUAL);
         RenderSystem.depthMask(true);
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableBlend();
-
-        // ステンシル後片付け
-        GL11.glStencilMask(0xFF);
-        GL11.glClear(GL11.GL_STENCIL_BUFFER_BIT);
-        GL11.glStencilMask(0x00);
-        GL11.glDisable(GL11.GL_STENCIL_TEST);
-
+        RenderSystem.colorMask(true, true, true, true);
         poseStack.popPose();
     }
 
-    /**
-     * 64マス以上離れた遠距離用：ステンシルや奥行き側面を描画せず、暗い深紫の蓋だけを1パス描画する
-     */
-    private static void renderSimplifiedFlatPortal(PortalCluster cluster, Matrix4f modelView, Matrix4f projection) {
-        RenderSystem.colorMask(true, true, true, true);
-        RenderSystem.depthMask(true);
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthFunc(GL11.GL_LEQUAL);
-        RenderSystem.enableCull();
-        RenderSystem.disableBlend();
-        RenderSystem.setShaderColor(0.08F, 0.015F, 0.16F, 1.0F);
+    private static void drawMouthMaskQuads(Matrix4f pose, PortalCluster cluster) {
+        RenderSystem.setShader(GameRenderer::getPositionShader);
+        BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
 
-        cluster.mouthVbo.bind();
-        cluster.mouthVbo.drawWithShader(modelView, projection, GameRenderer.getPositionShader());
-        VertexBuffer.unbind();
+        int ax = cluster.anchor.getX();
+        int az = cluster.anchor.getZ();
+        for (BlockPos cell : cluster.cells) {
+            float x0 = cell.getX() - ax;
+            float z0 = cell.getZ() - az;
+            float x1 = x0 + 1.0F;
+            float z1 = z0 + 1.0F;
 
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            builder.addVertex(pose, x0, MOUTH_Y, z0);
+            builder.addVertex(pose, x0, MOUTH_Y, z1);
+            builder.addVertex(pose, x1, MOUTH_Y, z1);
+            builder.addVertex(pose, x1, MOUTH_Y, z0);
+        }
+
+        MeshData mesh = builder.build();
+        if (mesh != null) {
+            BufferUploader.drawWithShader(mesh);
+        }
     }
 
-    private static PortalCluster buildOrUpdateCluster(
-            Level level, StarfallPortalBlockEntity seedEntity, BlockPos seedPos, long gameTime
+    private static void writeNdcDepthQuad(float ndcDepth) {
+        RenderSystem.colorMask(false, false, false, false);
+        RenderSystem.depthMask(true);
+        RenderSystem.depthFunc(GL11.GL_ALWAYS);
+        RenderSystem.setShader(GameRenderer::getPositionShader);
+
+        RenderSystem.backupProjectionMatrix();
+        Matrix4f identity = new Matrix4f();
+        RenderSystem.setProjectionMatrix(identity, VertexSorting.ORTHOGRAPHIC_Z);
+
+        Matrix4fStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushMatrix();
+        modelView.identity();
+        RenderSystem.applyModelViewMatrix();
+
+        BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
+        builder.addVertex(identity, -1.0F, -1.0F, ndcDepth);
+        builder.addVertex(identity,  1.0F, -1.0F, ndcDepth);
+        builder.addVertex(identity,  1.0F,  1.0F, ndcDepth);
+        builder.addVertex(identity, -1.0F,  1.0F, ndcDepth);
+
+        MeshData mesh = builder.build();
+        if (mesh != null) {
+            BufferUploader.drawWithShader(mesh);
+        }
+
+        modelView.popMatrix();
+        RenderSystem.applyModelViewMatrix();
+        RenderSystem.restoreProjectionMatrix();
+        RenderSystem.colorMask(true, true, true, true);
+    }
+
+    private static void drawShaftWallsAndAbyssFloor(
+            Matrix4f pose, PortalCluster cluster,
+            float time, float wallRiseOffset, float referenceY, boolean includeUpperWalls
     ) {
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+
+        int wholeShift = Mth.floor(wallRiseOffset);
+        float fracShift = wallRiseOffset - wholeShift;
+
+        int startIdx = includeUpperWalls ? -SHAFT_CEILING_HEIGHT : 0;
+        int endIdx = SHAFT_VISIBLE_DEPTH;
+
+        for (int depthIdx = startIdx; depthIdx < endIdx; depthIdx++) {
+            float yTop = MOUTH_Y - depthIdx + fracShift;
+            float yBot = yTop - 1.0F;
+            int virtualBlockY = cluster.anchor.getY() - depthIdx - wholeShift;
+
+            float midY = (yTop + yBot) * 0.5F;
+            float belowPlayer = Math.max(0.0F, referenceY - midY);
+            float abovePlayer = Math.max(0.0F, midY - referenceY);
+            float rowVisibility = computeRelativeVisibility(belowPlayer, abovePlayer);
+
+            for (BoundaryEdge edge : cluster.edges) {
+                float[] rgb = sampleBlockUndulatingColor(
+                        edge.bx, virtualBlockY, edge.bz,
+                        rowVisibility * edge.faceShade, time
+                );
+
+                builder.addVertex(pose, edge.x0, yTop, edge.z0).setColor(rgb[0], rgb[1], rgb[2], 1.0F);
+                builder.addVertex(pose, edge.x0, yBot, edge.z0).setColor(rgb[0], rgb[1], rgb[2], 1.0F);
+                builder.addVertex(pose, edge.x1, yBot, edge.z1).setColor(rgb[0], rgb[1], rgb[2], 1.0F);
+                builder.addVertex(pose, edge.x1, yTop, edge.z1).setColor(rgb[0], rgb[1], rgb[2], 1.0F);
+            }
+        }
+
+        float abyssBottomY = MOUTH_Y - SHAFT_VISIBLE_DEPTH;
+        int ax = cluster.anchor.getX();
+        int az = cluster.anchor.getZ();
+        for (BlockPos cell : cluster.cells) {
+            float x0 = cell.getX() - ax;
+            float z0 = cell.getZ() - az;
+            float x1 = x0 + 1.0F;
+            float z1 = z0 + 1.0F;
+
+            builder.addVertex(pose, x0, abyssBottomY, z0).setColor(AMBIENT_DARK_R, AMBIENT_DARK_G, AMBIENT_DARK_B, 1.0F);
+            builder.addVertex(pose, x0, abyssBottomY, z1).setColor(AMBIENT_DARK_R, AMBIENT_DARK_G, AMBIENT_DARK_B, 1.0F);
+            builder.addVertex(pose, x1, abyssBottomY, z1).setColor(AMBIENT_DARK_R, AMBIENT_DARK_G, AMBIENT_DARK_B, 1.0F);
+            builder.addVertex(pose, x1, abyssBottomY, z0).setColor(AMBIENT_DARK_R, AMBIENT_DARK_G, AMBIENT_DARK_B, 1.0F);
+        }
+
+        MeshData mesh = builder.build();
+        if (mesh != null) {
+            BufferUploader.drawWithShader(mesh);
+        }
+    }
+
+    private static float computeRelativeVisibility(float distBelow, float distAbove) {
+        if (distAbove > 0.0F) {
+            float upT = Mth.clamp(distAbove / 32.0F, 0.0F, 1.0F);
+            return (float) Math.pow(1.0F - upT, 1.65);
+        }
+        float downT = Mth.clamp(distBelow / 52.0F, 0.0F, 1.0F);
+        return (float) Math.pow(1.0F - downT, 2.15);
+    }
+
+    /**
+     * 暗い濃紫をベースに、うねりの頂点が重なった箇所にたまに白っぽい輝きが現れる配色
+     */
+    private static float[] sampleBlockUndulatingColor(int bx, int by, int bz, float visibility, float time) {
+        if (visibility <= 0.006F) {
+            return new float[]{AMBIENT_DARK_R, AMBIENT_DARK_G, AMBIENT_DARK_B};
+        }
+
+        long blockHash = (bx * 341873128712L) ^ (by * 132897987541L) ^ (bz * 42317861L);
+        float blockJitter = (((blockHash >>> 16) & 0xFFL) / 255.0F - 0.5F) * 0.12F;
+
+        float x = bx + 0.5F;
+        float y = by + 0.5F;
+        float z = bz + 0.5F;
+
+        // 有機的なうねり（ドメインワーピング）
+        float warpH = Mth.sin(y * 0.28F - time * 1.18F + (x + z) * 0.24F) * 1.60F;
+        float warpV = Mth.cos((x - z) * 0.34F + time * 0.94F + y * 0.18F) * 1.40F;
+
+        float u = (x + z) * 0.48F + warpH;
+        float v = y * 0.36F + warpV;
+
+        float w1 = Mth.sin(u + v - time * 1.35F);
+        float w2 = Mth.cos(u * 1.58F - v * 1.24F + time * 1.00F);
+        float w3 = Mth.sin((u - v) * 0.86F + Mth.sin(v * 0.96F - time * 0.82F) * 1.35F);
+
+        float rawWave = Mth.clamp(0.5F + 0.26F * w1 + 0.16F * w2 + 0.12F * w3 + blockJitter, 0.0F, 1.0F);
+        // 暗い領域を広く保ち、波の山だけ立ち上がるよう非線形カーブを適用
+        float shapedWave = (float) Math.pow(rawWave, 2.35F);
+
+        // うねりの一部にだけ「たまに白っぽい閃き・光脈」を生むスパイクマスク
+        float wispA = Mth.sin(u * 0.72F - v * 0.85F + time * 1.15F);
+        float wispB = Mth.cos((x - z) * 0.42F + y * 0.31F - time * 0.88F);
+        float whiteWisp = smoothstep(0.56F, 0.94F, wispA * wispB);
+
+        float highlight = Mth.clamp(shapedWave * 0.68F + whiteWisp * 0.88F, 0.0F, 1.0F);
+
+        float baseR, baseG, baseB;
+        if (highlight < 0.60F) {
+            // 全体の大部分：非常に暗い深淵紫 -> 暗い濃紫の間で静かにうねる
+            float k = highlight / 0.60F;
+            baseR = Mth.lerp(k, 0.036F, 0.165F);
+            baseG = Mth.lerp(k, 0.006F, 0.028F);
+            baseB = Mth.lerp(k, 0.092F, 0.345F);
+        } else if (highlight < 0.85F) {
+            // 時々現れる紫のうねり筋
+            float k = (highlight - 0.60F) / 0.25F;
+            baseR = Mth.lerp(k, 0.165F, 0.44F);
+            baseG = Mth.lerp(k, 0.028F, 0.16F);
+            baseB = Mth.lerp(k, 0.345F, 0.76F);
+        } else {
+            // たまに浮かび上がる白っぽいラベンダーホワイトの輝き
+            float k = (highlight - 0.85F) / 0.15F;
+            baseR = Mth.lerp(k, 0.44F, 0.90F);
+            baseG = Mth.lerp(k, 0.16F, 0.86F);
+            baseB = Mth.lerp(k, 0.76F, 1.00F);
+        }
+
+        // 部分的に青紫〜深い藍紫の陰影揺らぎを加える
+        float p1 = Mth.sin((x - z) * 0.34F + y * 0.20F + time * 0.74F);
+        float p2 = Mth.cos((x + z) * 0.24F - y * 0.28F - time * 0.60F);
+        float violetShift = smoothstep(0.28F, 0.86F, 0.5F + 0.34F * p1 + 0.24F * p2);
+
+        float accentR = Mth.lerp(highlight, 0.048F, 0.78F);
+        float accentG = Mth.lerp(highlight, 0.008F, 0.82F);
+        float accentB = Mth.lerp(highlight, 0.135F, 1.00F);
+
+        baseR = Mth.lerp(violetShift * 0.45F, baseR, accentR);
+        baseG = Mth.lerp(violetShift * 0.45F, baseG, accentG);
+        baseB = Mth.lerp(violetShift * 0.45F, baseB, accentB);
+
+        float r = Mth.clamp(Mth.lerp(visibility, AMBIENT_DARK_R, baseR), 0.0F, 1.0F);
+        float g = Mth.clamp(Mth.lerp(visibility, AMBIENT_DARK_G, baseG), 0.0F, 1.0F);
+        float b = Mth.clamp(Mth.lerp(visibility, AMBIENT_DARK_B, baseB), 0.0F, 1.0F);
+        return new float[]{r, g, b};
+    }
+
+    private static float smoothstep(float edge0, float edge1, float x) {
+        if (Math.abs(edge1 - edge0) < 1.0E-6F) return x >= edge1 ? 1.0F : 0.0F;
+        float t = Mth.clamp((x - edge0) / (edge1 - edge0), 0.0F, 1.0F);
+        return t * t * (3.0F - 2.0F * t);
+    }
+
+    private static PortalCluster getOrBuildCluster(Level level, BlockPos startPos) {
+        if (!level.getBlockState(startPos).is(ModBlocks.STARFALL_PORTAL.get())) {
+            return null;
+        }
+
+        long now = level.getGameTime();
+        Long cachedAnchorKey = CELL_TO_ANCHOR.get(startPos.asLong());
+        if (cachedAnchorKey != null) {
+            PortalCluster existing = CLUSTER_MAP.get(cachedAnchorKey);
+            if (existing != null && now - existing.lastValidatedTick < 20L) {
+                return existing;
+            }
+        }
+
         List<BlockPos> cells = new ArrayList<>();
         Set<Long> visited = new HashSet<>();
         Queue<BlockPos> queue = new ArrayDeque<>();
+        queue.add(startPos.immutable());
+        visited.add(startPos.asLong());
 
-        int y = seedPos.getY();
-        queue.add(seedPos);
-        visited.add(seedPos.asLong());
-
-        int minX = seedPos.getX();
-        int minZ = seedPos.getZ();
-        int maxX = seedPos.getX();
-        int maxZ = seedPos.getZ();
+        BlockPos anchor = startPos.immutable();
 
         while (!queue.isEmpty()) {
             BlockPos curr = queue.poll();
             cells.add(curr);
+            if (curr.getX() < anchor.getX() || (curr.getX() == anchor.getX() && curr.getZ() < anchor.getZ())) {
+                anchor = curr;
+            }
 
-            int cx = curr.getX();
-            int cz = curr.getZ();
-            if (cx < minX) minX = cx;
-            if (cz < minZ) minZ = cz;
-            if (cx > maxX) maxX = cx;
-            if (cz > maxZ) maxZ = cz;
-
-            BlockPos[] neighbors = {curr.north(), curr.south(), curr.west(), curr.east()};
-            for (BlockPos next : neighbors) {
-                if (Math.abs(next.getX() - seedPos.getX()) > 16 || Math.abs(next.getZ() - seedPos.getZ()) > 16) {
+            for (BlockPos next : new BlockPos[]{curr.north(), curr.south(), curr.west(), curr.east()}) {
+                if (Math.abs(next.getX() - startPos.getX()) > 16 || Math.abs(next.getZ() - startPos.getZ()) > 16) {
                     continue;
                 }
-                long key = next.asLong();
-                if (!visited.contains(key) && level.getBlockState(next).is(ModBlocks.STARFALL_PORTAL.get())) {
-                    visited.add(key);
+                if (!visited.contains(next.asLong()) && level.getBlockState(next).is(ModBlocks.STARFALL_PORTAL.get())) {
+                    visited.add(next.asLong());
                     queue.add(next);
                 }
             }
         }
 
-        if (cells.isEmpty()) {
-            return null;
-        }
+        int ax = anchor.getX();
+        int az = anchor.getZ();
+        int minRelX = Integer.MAX_VALUE;
+        int minRelZ = Integer.MAX_VALUE;
+        int maxRelX = Integer.MIN_VALUE;
+        int maxRelZ = Integer.MIN_VALUE;
 
-        // ポータル中心を基準座標として確定（同一高さ y に揃える）
-        BlockPos rawCenter = seedEntity.getPortalCenter();
-        BlockPos portalAnchor = new BlockPos(rawCenter.getX(), y, rawCenter.getZ());
-        long clusterId = new BlockPos(minX, y, minZ).asLong();
-
-        PortalCluster old = CLUSTER_MAP.get(clusterId);
-        if (old != null) {
-            old.close();
-        }
-
-        // つながったポータルの外周縁を自動認識し、一直線につながる辺同士を1枚の連続面に結合する
-        List<MergedWallSegment> mergedWalls = buildMergedOuterWalls(cells, visited, portalAnchor);
-
-        float minRelX = minX - portalAnchor.getX();
-        float minRelZ = minZ - portalAnchor.getZ();
-        float maxRelX = (maxX - portalAnchor.getX()) + 1.0F;
-        float maxRelZ = (maxZ - portalAnchor.getZ()) + 1.0F;
-
-        VertexBuffer mouthVbo = bakeMouthVbo(portalAnchor, cells);
-        VertexBuffer shaftBaseVbo = bakeMergedShaftBaseVbo(mergedWalls, minRelX, minRelZ, maxRelX, maxRelZ);
-        VertexBuffer shaftAuraVbo = bakeMergedShaftAuraVbo(mergedWalls);
-
-        PortalCluster built = new PortalCluster(
-                clusterId, portalAnchor, gameTime,
-                minRelX, minRelZ, maxRelX, maxRelZ,
-                mouthVbo, shaftBaseVbo, shaftAuraVbo
-        );
-
-        CLUSTER_MAP.put(clusterId, built);
+        List<BoundaryEdge> edges = new ArrayList<>();
         for (BlockPos cell : cells) {
-            CELL_LOOKUP.put(cell.asLong(), built);
+            int rx = cell.getX() - ax;
+            int rz = cell.getZ() - az;
+            if (rx < minRelX) minRelX = rx;
+            if (rz < minRelZ) minRelZ = rz;
+            if (rx > maxRelX) maxRelX = rx;
+            if (rz > maxRelZ) maxRelZ = rz;
+
+            if (!visited.contains(cell.north().asLong())) {
+                edges.add(new BoundaryEdge(rx, rz + 0.002F, rx + 1.0F, rz + 0.002F, cell.getX(), cell.getZ(), 1.00F));
+            }
+            if (!visited.contains(cell.south().asLong())) {
+                edges.add(new BoundaryEdge(rx + 1.0F, rz + 0.998F, rx, rz + 0.998F, cell.getX(), cell.getZ() + 1, 1.00F));
+            }
+            if (!visited.contains(cell.west().asLong())) {
+                edges.add(new BoundaryEdge(rx + 0.002F, rz + 1.0F, rx + 0.002F, rz, cell.getX() - 1, cell.getZ(), 0.86F));
+            }
+            if (!visited.contains(cell.east().asLong())) {
+                edges.add(new BoundaryEdge(rx + 0.998F, rz, rx + 0.998F, rz + 1.0F, cell.getX() + 1, cell.getZ(), 0.86F));
+            }
         }
-        return built;
-    }
 
-    /**
-     * 隣接するポータルセルのつながりから外周境界を抽出し、
-     * 同じ軸・同じライン上に連続する辺を自動的に1枚の連続面へ結合する
-     */
-    private static List<MergedWallSegment> buildMergedOuterWalls(
-            List<BlockPos> cells, Set<Long> cellSet, BlockPos portalAnchor
-    ) {
-        Map<Integer, List<Integer>> northRows = new HashMap<>(); // key: z, values: x
-        Map<Integer, List<Integer>> southRows = new HashMap<>(); // key: z, values: x
-        Map<Integer, List<Integer>> westCols  = new HashMap<>(); // key: x, values: z
-        Map<Integer, List<Integer>> eastCols  = new HashMap<>(); // key: x, values: z
+        PortalCluster cluster = new PortalCluster(anchor, cells, edges, minRelX, minRelZ, maxRelX, maxRelZ);
+        cluster.lastValidatedTick = now;
 
+        long newAnchorKey = anchor.asLong();
+        CLUSTER_MAP.put(newAnchorKey, cluster);
         for (BlockPos cell : cells) {
-            int x = cell.getX();
-            int z = cell.getZ();
-            if (!cellSet.contains(cell.north().asLong())) {
-                northRows.computeIfAbsent(z, k -> new ArrayList<>()).add(x);
-            }
-            if (!cellSet.contains(cell.south().asLong())) {
-                southRows.computeIfAbsent(z, k -> new ArrayList<>()).add(x);
-            }
-            if (!cellSet.contains(cell.west().asLong())) {
-                westCols.computeIfAbsent(x, k -> new ArrayList<>()).add(z);
-            }
-            if (!cellSet.contains(cell.east().asLong())) {
-                eastCols.computeIfAbsent(x, k -> new ArrayList<>()).add(z);
-            }
+            CELL_TO_ANCHOR.put(cell.asLong(), newAnchorKey);
         }
-
-        List<MergedWallSegment> segments = new ArrayList<>();
-        int ax = portalAnchor.getX();
-        int az = portalAnchor.getZ();
-
-        // 北側の縁（Z = z + 0.002、穴の内側 +Z 向き）
-        for (Map.Entry<Integer, List<Integer>> entry : northRows.entrySet()) {
-            float relZ = (entry.getKey() - az) + 0.002F;
-            List<Integer> xs = entry.getValue();
-            Collections.sort(xs);
-            int i = 0;
-            while (i < xs.size()) {
-                int startX = xs.get(i);
-                int endX = startX;
-                while (i + 1 < xs.size() && xs.get(i + 1) == endX + 1) {
-                    i++;
-                    endX = xs.get(i);
-                }
-                float x0 = startX - ax;
-                float x1 = (endX + 1) - ax;
-                segments.add(new MergedWallSegment(x0, relZ, x1, relZ, x1 - x0));
-                i++;
-            }
-        }
-
-        // 南側の縁（Z = z + 0.998、穴の内側 -Z 向き）
-        for (Map.Entry<Integer, List<Integer>> entry : southRows.entrySet()) {
-            float relZ = (entry.getKey() - az) + 0.998F;
-            List<Integer> xs = entry.getValue();
-            Collections.sort(xs);
-            int i = 0;
-            while (i < xs.size()) {
-                int startX = xs.get(i);
-                int endX = startX;
-                while (i + 1 < xs.size() && xs.get(i + 1) == endX + 1) {
-                    i++;
-                    endX = xs.get(i);
-                }
-                float xLeft = (endX + 1) - ax;
-                float xRight = startX - ax;
-                segments.add(new MergedWallSegment(xLeft, relZ, xRight, relZ, xLeft - xRight));
-                i++;
-            }
-        }
-
-        // 西側の縁（X = x + 0.002、穴の内側 +X 向き）
-        for (Map.Entry<Integer, List<Integer>> entry : westCols.entrySet()) {
-            float relX = (entry.getKey() - ax) + 0.002F;
-            List<Integer> zs = entry.getValue();
-            Collections.sort(zs);
-            int i = 0;
-            while (i < zs.size()) {
-                int startZ = zs.get(i);
-                int endZ = startZ;
-                while (i + 1 < zs.size() && zs.get(i + 1) == endZ + 1) {
-                    i++;
-                    endZ = zs.get(i);
-                }
-                float zLeft = (endZ + 1) - az;
-                float zRight = startZ - az;
-                segments.add(new MergedWallSegment(relX, zLeft, relX, zRight, zLeft - zRight));
-                i++;
-            }
-        }
-
-        // 東側の縁（X = x + 0.998、穴の内側 -X 向き）
-        for (Map.Entry<Integer, List<Integer>> entry : eastCols.entrySet()) {
-            float relX = (entry.getKey() - ax) + 0.998F;
-            List<Integer> zs = entry.getValue();
-            Collections.sort(zs);
-            int i = 0;
-            while (i < zs.size()) {
-                int startZ = zs.get(i);
-                int endZ = startZ;
-                while (i + 1 < zs.size() && zs.get(i + 1) == endZ + 1) {
-                    i++;
-                    endZ = zs.get(i);
-                }
-                float z0 = startZ - az;
-                float z1 = (endZ + 1) - az;
-                segments.add(new MergedWallSegment(relX, z0, relX, z1, z1 - z0));
-                i++;
-            }
-        }
-
-        return segments;
-    }
-
-    private static VertexBuffer bakeMouthVbo(BlockPos portalAnchor, List<BlockPos> cells) {
-        BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
-        for (BlockPos cell : cells) {
-            float ox = cell.getX() - portalAnchor.getX();
-            float oz = cell.getZ() - portalAnchor.getZ();
-            builder.addVertex(ox, MOUTH_Y, oz);
-            builder.addVertex(ox, MOUTH_Y, oz + 1.0F);
-            builder.addVertex(ox + 1.0F, MOUTH_Y, oz + 1.0F);
-            builder.addVertex(ox + 1.0F, MOUTH_Y, oz);
-        }
-        VertexBuffer vbo = new VertexBuffer(VertexBuffer.Usage.STATIC);
-        MeshData mesh = builder.build();
-        if (mesh != null) {
-            vbo.bind();
-            vbo.upload(mesh);
-            VertexBuffer.unbind();
-        }
-        return vbo;
-    }
-
-    /**
-     * 結合された連続側面ごとに、深紫から漆黒へ溶ける多段グラデーションを構築する
-     */
-    private static VertexBuffer bakeMergedShaftBaseVbo(
-            List<MergedWallSegment> walls, float minX, float minZ, float maxX, float maxZ
-    ) {
-        BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-
-        float yTop = MOUTH_Y;
-        float yUpperMid = MOUTH_Y - 12.0F;
-        float yLowerMid = MOUTH_Y - 30.0F;
-        float yBottom = MOUTH_Y - VISIBLE_SHAFT_DEPTH;
-
-        for (MergedWallSegment wall : walls) {
-            emitWallBand(builder, wall, yTop, 0.36F, 0.06F, 0.68F, yUpperMid, 0.16F, 0.03F, 0.34F);
-            emitWallBand(builder, wall, yUpperMid, 0.16F, 0.03F, 0.34F, yLowerMid, 0.04F, 0.01F, 0.10F);
-            emitWallBand(builder, wall, yLowerMid, 0.04F, 0.01F, 0.10F, yBottom, 0.005F, 0.002F, 0.010F);
-        }
-
-        // 最深部の漆黒底（1枚）
-        builder.addVertex(minX, yBottom, minZ).setColor(0.005F, 0.002F, 0.010F, 1.0F);
-        builder.addVertex(minX, yBottom, maxZ).setColor(0.005F, 0.002F, 0.010F, 1.0F);
-        builder.addVertex(maxX, yBottom, maxZ).setColor(0.005F, 0.002F, 0.010F, 1.0F);
-        builder.addVertex(maxX, yBottom, minZ).setColor(0.005F, 0.002F, 0.010F, 1.0F);
-
-        VertexBuffer vbo = new VertexBuffer(VertexBuffer.Usage.STATIC);
-        MeshData mesh = builder.build();
-        if (mesh != null) {
-            vbo.bind();
-            vbo.upload(mesh);
-            VertexBuffer.unbind();
-        }
-        return vbo;
-    }
-
-    /**
-     * 結合された連続側面ごとに、開口縁から深部へ透明減衰する発光オーラ・グラデーションを構築する
-     */
-    private static VertexBuffer bakeMergedShaftAuraVbo(List<MergedWallSegment> walls) {
-        BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-
-        float yTop = MOUTH_Y;
-        float yBot = MOUTH_Y - 22.0F;
-
-        for (MergedWallSegment wall : walls) {
-            builder.addVertex(wall.x0, yTop, wall.z0).setColor(0.46F, 0.09F, 0.86F, 0.34F);
-            builder.addVertex(wall.x0, yBot, wall.z0).setColor(0.05F, 0.01F, 0.12F, 0.0F);
-            builder.addVertex(wall.x1, yBot, wall.z1).setColor(0.05F, 0.01F, 0.12F, 0.0F);
-            builder.addVertex(wall.x1, yTop, wall.z1).setColor(0.46F, 0.09F, 0.86F, 0.34F);
-        }
-
-        VertexBuffer vbo = new VertexBuffer(VertexBuffer.Usage.STATIC);
-        MeshData mesh = builder.build();
-        if (mesh != null) {
-            vbo.bind();
-            vbo.upload(mesh);
-            VertexBuffer.unbind();
-        }
-        return vbo;
-    }
-
-    private static void emitWallBand(
-            BufferBuilder builder, MergedWallSegment wall,
-            float yTop, float rTop, float gTop, float bTop,
-            float yBot, float rBot, float gBot, float bBot
-    ) {
-        builder.addVertex(wall.x0, yTop, wall.z0).setColor(rTop, gTop, bTop, 1.0F);
-        builder.addVertex(wall.x0, yBot, wall.z0).setColor(rBot, gBot, bBot, 1.0F);
-        builder.addVertex(wall.x1, yBot, wall.z1).setColor(rBot, gBot, bBot, 1.0F);
-        builder.addVertex(wall.x1, yTop, wall.z1).setColor(rTop, gTop, bTop, 1.0F);
-    }
-
-    private static void clearAllClusters() {
-        for (PortalCluster cluster : CLUSTER_MAP.values()) {
-            cluster.close();
-        }
-        CLUSTER_MAP.clear();
-        CELL_LOOKUP.clear();
-        renderedClustersThisFrame.clear();
+        return cluster;
     }
 }

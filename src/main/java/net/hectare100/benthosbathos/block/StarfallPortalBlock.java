@@ -1,13 +1,16 @@
 package net.hectare100.benthosbathos.block;
 
-import net.hectare100.benthosbathos.BenthosBathos;
 import net.hectare100.benthosbathos.block.entity.StarfallPortalBlockEntity;
+import net.hectare100.benthosbathos.entity.AbyssalFallAnchorEntity;
 import net.hectare100.benthosbathos.registry.ModBlocks;
+import net.hectare100.benthosbathos.registry.ModEntities;
+import net.hectare100.benthosbathos.world.starfall.StarfallDimensions;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
@@ -21,15 +24,18 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.Queue;
+import java.util.Set;
+
 public class StarfallPortalBlock extends Block implements EntityBlock {
-    public static final ResourceKey<Level> STARFALL_DIM = ResourceKey.create(
-            Registries.DIMENSION,
-            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "starfall")
-    );
+    public static final ResourceKey<Level> STARFALL_DIM = StarfallDimensions.STARFALL_0;
 
     public static final VoxelShape HORIZONTAL_PORTAL_SHAPE = Block.box(0.0, 0.0, 0.0, 16.0, 15.0, 16.0);
 
@@ -61,7 +67,66 @@ public class StarfallPortalBlock extends Block implements EntityBlock {
 
     @Override
     protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
-        // 外からの見た目調整が完了するまで一時停止
+        if (!(level instanceof ServerLevel currentLevel)) return;
+        if (StarfallDimensions.isStarfallDimension(currentLevel.dimension())) return;
+        if (!(entity instanceof ServerPlayer player)) return;
+        if (player.getPortalCooldown() > 0) return;
+        if (player.getPersistentData().getBoolean("BenthosAbyssFalling")) return;
+
+        // 窓面（MOUTH_Y = 0.90）を通過した瞬間に開始
+        if (player.getY() > pos.getY() + 0.88) return;
+
+        beginInPlaceAbyssFall(currentLevel, pos, player);
+    }
+
+    public static void beginInPlaceAbyssFall(ServerLevel level, BlockPos entryPos, ServerPlayer player) {
+        // 連結しているポータル全体の境界（minX, minZ, maxX, maxZ）を算出
+        int y = entryPos.getY();
+        int minX = entryPos.getX();
+        int minZ = entryPos.getZ();
+        int maxX = entryPos.getX();
+        int maxZ = entryPos.getZ();
+
+        Set<Long> visited = new HashSet<>();
+        Queue<BlockPos> queue = new ArrayDeque<>();
+        queue.add(entryPos);
+        visited.add(entryPos.asLong());
+
+        while (!queue.isEmpty()) {
+            BlockPos curr = queue.poll();
+            if (curr.getX() < minX) minX = curr.getX();
+            if (curr.getZ() < minZ) minZ = curr.getZ();
+            if (curr.getX() > maxX) maxX = curr.getX();
+            if (curr.getZ() > maxZ) maxZ = curr.getZ();
+
+            for (BlockPos next : new BlockPos[]{curr.north(), curr.south(), curr.west(), curr.east()}) {
+                if (Math.abs(next.getX() - entryPos.getX()) > 16 || Math.abs(next.getZ() - entryPos.getZ()) > 16) {
+                    continue;
+                }
+                if (!visited.contains(next.asLong()) && level.getBlockState(next).is(ModBlocks.STARFALL_PORTAL.get())) {
+                    visited.add(next.asLong());
+                    queue.add(next);
+                }
+            }
+        }
+
+        player.setPortalCooldown();
+        player.getPersistentData().putBoolean("BenthosAbyssFalling", true);
+        player.fallDistance = 0.0F;
+
+        // 他プレイヤーから見えなくし、重力を切ってその場に浮遊拘束する
+        player.setInvisible(true);
+        player.setNoGravity(true);
+        player.setDeltaMovement(Vec3.ZERO);
+        player.hurtMarked = true;
+
+        AbyssalFallAnchorEntity anchor = new AbyssalFallAnchorEntity(ModEntities.ABYSSAL_FALL_ANCHOR.get(), level);
+        anchor.setPos(player.getX(), y + 0.25, player.getZ());
+        anchor.setTrackedPlayerId(player.getId());
+        anchor.setPortalBounds(minX, y, minZ, maxX, maxZ);
+        level.addFreshEntity(anchor);
+
+        level.playSound(null, entryPos, SoundEvents.END_PORTAL_SPAWN, SoundSource.BLOCKS, 0.85F, 0.52F);
     }
 
     public static BlockPos buildArrivalSanctuary(ServerLevel targetLevel, BlockPos roughPos) {

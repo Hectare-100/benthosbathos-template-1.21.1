@@ -1,0 +1,11 @@
+{
+  "type": "benthosbathos:starfall_p1",
+  "generator": {
+    "type": "benthosbathos:starfall_test",
+    "layer_index": 1,
+    "biome_source": {
+      "type": "minecraft:fixed",
+      "biome": "minecraft:windswept_hills"
+    }
+  }
+}
