@@ -35,7 +35,7 @@ import java.util.Queue;
 import java.util.Set;
 
 public class StarfallPortalBlock extends Block implements EntityBlock {
-    public static final ResourceKey<Level> STARFALL_DIM = StarfallDimensions.STARFALL_0;
+    public static final ResourceKey<Level> STARFALL_DIM = StarfallDimensions.STARFALL;
 
     public static final VoxelShape HORIZONTAL_PORTAL_SHAPE = Block.box(0.0, 0.0, 0.0, 16.0, 15.0, 16.0);
 

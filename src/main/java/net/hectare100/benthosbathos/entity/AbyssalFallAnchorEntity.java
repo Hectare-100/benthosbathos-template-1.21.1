@@ -223,7 +223,7 @@ public class AbyssalFallAnchorEntity extends Entity {
         BlockPos fallbackPos = getPortalMin();
 
         // 転移先を星卸し「0層」へ明示指定
-        ServerLevel targetLevel = currentLevel.getServer().getLevel(StarfallDimensions.STARFALL_0);
+        ServerLevel targetLevel = currentLevel.getServer().getLevel(StarfallDimensions.STARFALL);
         if (targetLevel == null) {
             player.teleportTo(fallbackPos.getX() + 0.5, fallbackPos.getY() + 1.5, fallbackPos.getZ() + 0.5);
             return;

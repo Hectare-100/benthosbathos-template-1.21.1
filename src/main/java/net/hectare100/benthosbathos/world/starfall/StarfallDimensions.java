@@ -5,56 +5,47 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
-
-import javax.annotation.Nullable;
+import net.minecraft.world.level.dimension.DimensionType;
 
 public final class StarfallDimensions {
-    public static final ResourceKey<Level> STARFALL_0 = ResourceKey.create(
-            Registries.DIMENSION,
-            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "starfall_0")
-    );
-    public static final ResourceKey<Level> STARFALL_P1 = ResourceKey.create(
-            Registries.DIMENSION,
-            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "starfall_p1")
-    );
 
-    // 0層 (Y=288..320) と +1層 (Y=-64..-32) の座標オフセット差 (288 - (-64) = 352)
-    public static final double OFFSET_0_TO_P1 = 352.0;
+    public static final ResourceLocation STARFALL_ID =
+            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "starfall");
+    public static final ResourceLocation STARFALL_UPPER_ID =
+            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "starfall_upper");
+    public static final ResourceLocation STARFALL_LOWER_ID =
+            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "starfall_lower");
 
-    // 転移トリガー高度（ヒステリシス16ブロック確保）
-    public static final double TRIGGER_0_TO_P1_Y = 312.0; // +1層の Y=-40.0 に着地
-    public static final double TRIGGER_P1_TO_0_Y = -56.0; // 0層の Y=296.0 に着地
+    /** 中枢星域 (+2層 ～ -2層 / 0層基準) */
+    public static final ResourceKey<Level> STARFALL =
+            ResourceKey.create(Registries.DIMENSION, STARFALL_ID);
 
-    public record TransitionTarget(ResourceKey<Level> targetDim, double targetY, boolean isAscending) {}
+    /** 上部星域 (上端終端 + +6層 ～ +3層) */
+    public static final ResourceKey<Level> STARFALL_UPPER =
+            ResourceKey.create(Registries.DIMENSION, STARFALL_UPPER_ID);
 
-    /**
-     * 指定したディメンションが星卸し（Starfall）のいずれかの層であるかを判定する
-     */
-    public static boolean isStarfallDimension(ResourceKey<Level> dim) {
-        return dim.equals(STARFALL_0) || dim.equals(STARFALL_P1);
+    /** 深淵星域 (-3層 ～ -6層 + 下端終端) */
+    public static final ResourceKey<Level> STARFALL_LOWER =
+            ResourceKey.create(Registries.DIMENSION, STARFALL_LOWER_ID);
+
+    /** 3ディメンション共通の次元タイプ */
+    public static final ResourceKey<DimensionType> STARFALL_TYPE =
+            ResourceKey.create(Registries.DIMENSION_TYPE, STARFALL_ID);
+
+    /** ポータルで最初に到達する0層の基準Y座標 */
+    public static final int DEFAULT_SPAWN_Y = 0;
+
+    private StarfallDimensions() {
     }
 
-    /**
-     * 現在のディメンションとY座標から、隣接層へ転移すべきかを判定する
-     */
-    @Nullable
-    public static TransitionTarget checkTransition(ResourceKey<Level> currentDim, double currentY) {
-        if (currentDim.equals(STARFALL_0) && currentY >= TRIGGER_0_TO_P1_Y) {
-            return new TransitionTarget(STARFALL_P1, currentY - OFFSET_0_TO_P1, true);
-        }
-        if (currentDim.equals(STARFALL_P1) && currentY <= TRIGGER_P1_TO_0_Y) {
-            return new TransitionTarget(STARFALL_0, currentY + OFFSET_0_TO_P1, false);
-        }
-        return null;
+    /** 星卸しの3ディメンションのいずれかであれば true */
+    public static boolean isStarfall(Level level) {
+        return level != null && isStarfallDimension(level.dimension());
     }
 
-    /**
-     * 各層のローカルY座標を「0層基準の連続Y座標」へ変換（地形ノイズ共有用）
-     */
-    public static int toGlobalY(ResourceKey<Level> dim, int localY) {
-        if (dim.equals(STARFALL_P1)) {
-            return localY + (int) OFFSET_0_TO_P1;
-        }
-        return localY;
+    public static boolean isStarfallDimension(ResourceKey<Level> dimensionKey) {
+        return STARFALL.equals(dimensionKey)
+                || STARFALL_UPPER.equals(dimensionKey)
+                || STARFALL_LOWER.equals(dimensionKey);
     }
 }

@@ -1,7 +1,7 @@
 package net.hectare100.benthosbathos.network;
 
 import net.hectare100.benthosbathos.BenthosBathos;
-import net.hectare100.benthosbathos.client.starfall.StarfallClientTransitionHandler;
+//import net.hectare100.benthosbathos.client.starfall.StarfallClientTransitionHandler;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -38,11 +38,6 @@ public class ModNetworking {
                 MeteorRainSwingPacket.TYPE,
                 MeteorRainSwingPacket.STREAM_CODEC,
                 MeteorRainSwingPacket::handle
-        );
-        registrar.playToClient(
-                SeamlessTransitionPreparePayload.TYPE,
-                SeamlessTransitionPreparePayload.STREAM_CODEC,
-                (payload, context) -> context.enqueueWork(StarfallClientTransitionHandler::markSeamlessTransition)
         );
     }
 }

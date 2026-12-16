@@ -1,0 +1,18 @@
+{
+  "type": "benthosbathos:starfall",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "benthosbathos:starfall_wastes",
+      "lakes": false,
+      "features": false,
+      "layers": [
+        {
+          "block": "minecraft:air",
+          "height": 1
+        }
+      ],
+      "structure_overrides": []
+    }
+  }
+}
