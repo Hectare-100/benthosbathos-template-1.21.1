@@ -24,11 +24,11 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * 星卸し（Starfall）単一ディメンション・開放型3層（height = 512 / Y = -256 ～ +255）
- * - 天井層        : +176 ～ +255 (逆さ天蓋・裂け目・星屑ライト)
- * - 吹き抜け帯    : +48  ～ +175 (広大な空・浮遊島・貫通する巨柱)
- * - 地上層        : -64  ～ +47  (連続地表・台地・垂直シャフトで地下と接続)
- * - 地下層        : -256 ～ -65  (巨大空洞・柱状断崖・最下部は岩盤／黒曜石終端)
+ * 星卸し（Starfall）単一ディメンション・開放型（height = 256 / Y = -64 ～ +191）
+ * - 天井層        : +144 ～ +191 (逆さ天蓋・裂け目・星屑ライト)
+ * - 吹き抜け帯    : +48  ～ +143 (広大な空・浮遊島・貫通する巨柱)
+ * - 地上層        : -16  ～ +47  (連続地表・台地・垂直シャフトで地下と接続)
+ * - 地下層        : -64  ～ -17  (縮小された地下空洞・柱状断崖・最下部は岩盤／黒曜石終端)
  */
 public class StarfallChunkGenerator extends ChunkGenerator {
 
@@ -38,9 +38,9 @@ public class StarfallChunkGenerator extends ChunkGenerator {
             ).apply(instance, StarfallChunkGenerator::new)
     );
 
-    public static final int CEILING_MIN_Y = 176;
+    public static final int CEILING_MIN_Y = 144;
     public static final int OPEN_SKY_MIN_Y = 48;
-    public static final int GROUND_MIN_Y = -64;
+    public static final int GROUND_MIN_Y = -16;
 
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
     private static final BlockState BEDROCK = Blocks.BEDROCK.defaultBlockState();
@@ -100,8 +100,8 @@ public class StarfallChunkGenerator extends ChunkGenerator {
                 boolean isSinkhole = !isMegaPillar && Math.abs(macro) < 0.032 && micro > 0.35;
 
                 // 地表と天井の基準高度
-                int groundTopY = (int) Math.round(-6.0 + macro * 28.0 + micro * 10.0);
-                int ceilingBottomY = (int) Math.round(202.0 + macro * 22.0 + micro * 12.0);
+                int groundTopY = (int) Math.round(6.0 + macro * 18.0 + micro * 6.0);
+                int ceilingBottomY = (int) Math.round(162.0 + macro * 14.0 + micro * 8.0);
                 boolean isCeilingGap = (macro < -0.58 && micro < 0.1);
 
                 boolean previousWasAir = true;
@@ -114,7 +114,6 @@ public class StarfallChunkGenerator extends ChunkGenerator {
                     } else if (y <= StarfallDimensions.MIN_Y + 5) {
                         state = (micro > -0.2 || y <= StarfallDimensions.MIN_Y + 2) ? ABYSS_BLOCK : STONE;
                     } else if (isMegaPillar && y >= GROUND_MIN_Y && y <= StarfallDimensions.MAX_Y) {
-                        // 巨柱は表面をわずかに削って丸みを出す
                         double edgeNoise = detailNoise.getValue(wx * 0.04, y * 0.03 + wz * 0.04);
                         if (pillarMask + edgeNoise * 0.06 > 0.71) {
                             state = PILLAR_BLOCK;
@@ -132,7 +131,7 @@ public class StarfallChunkGenerator extends ChunkGenerator {
                     } else if (y >= OPEN_SKY_MIN_Y) {
                         // 吹き抜け帯：3Dノイズを絞った浮遊島
                         double islandNoise = caveNoise.getValue(wx * 0.018, y * 0.032, wz * 0.018);
-                        double verticalFade = 1.0 - Math.abs(y - 112.0) / 64.0;
+                        double verticalFade = 1.0 - Math.abs(y - 96.0) / 48.0;
                         if (islandNoise + verticalFade * 0.25 > 0.62) {
                             state = previousWasAir ? SURFACE_BLOCK : STONE;
                         }
@@ -148,15 +147,15 @@ public class StarfallChunkGenerator extends ChunkGenerator {
                             }
                         }
                     } else {
-                        // 地下層：巨大空洞＋柱状断崖
-                        if (isSinkhole && y >= -110) {
+                        // 地下層（-64 ～ -17）：コンパクトな空洞＋柱状断崖
+                        if (isSinkhole && y >= -40) {
                             state = AIR;
                         } else {
-                            double n3d = caveNoise.getValue(wx * 0.018, y * 0.024, wz * 0.018);
+                            double n3d = caveNoise.getValue(wx * 0.022, y * 0.030, wz * 0.022);
                             double pillar = Math.abs(detailNoise.getValue(wx * 0.035, wz * 0.035));
-                            boolean isFloorSlope = (y < -225 && macro + micro * 0.5 > -0.2);
+                            boolean isFloorSlope = (y < -52 && macro + micro * 0.5 > -0.2);
                             if (n3d > 0.14 || pillar < 0.055 || isFloorSlope) {
-                                state = (y < -190) ? ABYSS_BLOCK : (pillar < 0.055 ? PILLAR_BLOCK : STONE);
+                                state = (y < -45) ? ABYSS_BLOCK : (pillar < 0.055 ? PILLAR_BLOCK : STONE);
                             }
                         }
                     }

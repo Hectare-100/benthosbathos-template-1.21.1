@@ -18,9 +18,9 @@ public final class StarfallDimensions {
     public static final ResourceKey<DimensionType> STARFALL_TYPE =
             ResourceKey.create(Registries.DIMENSION_TYPE, STARFALL_ID);
 
-    public static final int MIN_Y = -256;
-    public static final int MAX_Y = 255;
-    public static final int HEIGHT = 512;
+    public static final int MIN_Y = -64;
+    public static final int MAX_Y = 191;
+    public static final int HEIGHT = 256;
     public static final int DEFAULT_SPAWN_Y = 0;
 
     private StarfallDimensions() {

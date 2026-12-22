@@ -9,7 +9,7 @@ import io.redspace.ironsspellbooks.registries.MobEffectRegistry;
 import io.redspace.ironsspellbooks.registries.SoundRegistry;
 import net.hectare100.benthosbathos.BenthosBathos;
 import net.hectare100.benthosbathos.entity.InnocentAbyssEntity;
-import net.hectare100.benthosbathos.entity.WitheringLightningEntity;
+import net.hectare100.benthosbathos.entity.innocent_abyss.WitheringLightningEntity;
 import net.hectare100.benthosbathos.registry.ModSchools;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;

@@ -2,7 +2,7 @@ package net.hectare100.benthosbathos.client.renderer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.hectare100.benthosbathos.entity.WitheringLightningEntity;
+import net.hectare100.benthosbathos.entity.innocent_abyss.WitheringLightningEntity;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;

@@ -154,10 +154,10 @@ public class ModEntities {
                             .build("conceiter_projectile")
             );
 
-    public static final DeferredHolder<EntityType<?>, EntityType<net.hectare100.benthosbathos.entity.WitheringLightningEntity>> SPELL_WITHERING_LIGHTNING =
+    public static final DeferredHolder<EntityType<?>, EntityType<WitheringLightningEntity>> SPELL_WITHERING_LIGHTNING =
             ENTITY_TYPES.register("spell_withering_lightning", () ->
-                    EntityType.Builder.<net.hectare100.benthosbathos.entity.WitheringLightningEntity>of(
-                                    net.hectare100.benthosbathos.entity.WitheringLightningEntity::new, MobCategory.MISC)
+                    EntityType.Builder.<WitheringLightningEntity>of(
+                                    WitheringLightningEntity::new, MobCategory.MISC)
                             .sized(0.25F, 0.25F)
                             .clientTrackingRange(64)
                             .updateInterval(1)

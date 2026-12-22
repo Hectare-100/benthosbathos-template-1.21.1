@@ -38,6 +38,7 @@ import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsE
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import org.joml.Vector3f;
 
+
 import java.util.List;
 
 @EventBusSubscriber(modid = BenthosBathos.MODID, value = Dist.CLIENT)
