@@ -10,10 +10,10 @@
   "coordinate_scale": 1.0,
   "ambient_light": 0.15,
   "fixed_time": 18000,
-  "logical_height": 320,
+  "logical_height": 512,
   "infiniburn": "#minecraft:infiniburn_overworld",
-  "min_y": -160,
-  "height": 320,
+  "min_y": -256,
+  "height": 512,
   "monster_spawn_light_level": {
     "type": "minecraft:uniform",
     "min_inclusive": 0,

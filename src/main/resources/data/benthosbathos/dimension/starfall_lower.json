@@ -1,7 +1,0 @@
-{
-  "type": "benthosbathos:starfall",
-  "generator": {
-    "type": "minecraft:fixed",
-    "biome": "benthosbathos:starfall_wastes"
-  }
-}
