@@ -145,5 +145,17 @@
   "block.benthosbathos.cracked_abyssal_stone": "ひび割れた海淵石",
   "block.benthosbathos.starfall_portal": "星卸しの裂け目",
   "tooltip.benthosbathos.abyssal_rim_core.use": "地面に使用：マナを%s消費して星卸しへの裂け目を開く",
-  "message.benthosbathos.not_enough_mana": "裂け目を開くためのマナが不足しています（必要マナ：%s）"
+  "message.benthosbathos.not_enough_mana": "裂け目を開くためのマナが不足しています（必要マナ：%s）",
+
+  "block.benthosbathos.organic_sediment": "有機堆積物",
+  "block.benthosbathos.static_magic_crystal_residue": "静的魔結晶の残渣",
+  "block.benthosbathos.static_magic_crystal_stone": "静的魔結晶石",
+  "block.benthosbathos.static_magic_crystal": "静的魔結晶",
+  "block.benthosbathos.high_purity_static_magic_crystal": "高純度の静的魔結晶",
+  "biome.benthosbathos.azure_hills": "蒼き丘陵",
+  "biome.benthosbathos.scorching_spires": "灼熱の尖壌",
+
+  "block.benthosbathos.static_magic_sediment": "静的魔性堆積物",
+
+  "effect.benthosbathos.magic_crystallization": "魔結晶化"
 }

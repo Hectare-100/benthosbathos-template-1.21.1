@@ -2,12 +2,22 @@ package net.hectare100.benthosbathos.world.starfall;
 
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.hectare100.benthosbathos.BenthosBathos;
+import net.hectare100.benthosbathos.world.starfall.biomegen.AzureHillsGenerator;
+import net.hectare100.benthosbathos.world.starfall.biomegen.ScorchingSpiresGenerator;
+import net.hectare100.benthosbathos.world.starfall.biomegen.StarfallBiomeGenerator;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.QuartPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.StructureManager;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.block.Blocks;
@@ -25,10 +35,10 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * 星卸し（Starfall）単一ディメンション・開放型（height = 256 / Y = -64 ～ +191）
- * - 天井層        : +144 ～ +191 (逆さ天蓋・裂け目・星屑ライト)
- * - 吹き抜け帯    : +48  ～ +143 (広大な空・浮遊島・貫通する巨柱)
- * - 地上層        : -16  ～ +47  (連続地表・台地・垂直シャフトで地下と接続)
- * - 地下層        : -64  ～ -17  (縮小された地下空洞・柱状断崖・最下部は岩盤／黒曜石終端)
+ * - 天井層        : +144 ～ +191 (別バイオーム・別構造として独立形成)
+ * - 吹き抜け帯    : +48  ～ +143 (バイオームジェネレーターに委譲)
+ * - 地上層        : -16  ～ +47  (バイオームジェネレーターに委譲)
+ * - 地下層        : -64  ～ -17  (バイオームジェネレーターに委譲)
  */
 public class StarfallChunkGenerator extends ChunkGenerator {
 
@@ -42,11 +52,14 @@ public class StarfallChunkGenerator extends ChunkGenerator {
     public static final int OPEN_SKY_MIN_Y = 48;
     public static final int GROUND_MIN_Y = -16;
 
+    private static final ResourceKey<Biome> SCORCHING_SPIRES_KEY = ResourceKey.create(
+            Registries.BIOME,
+            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "scorching_spires")
+    );
+
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
     private static final BlockState BEDROCK = Blocks.BEDROCK.defaultBlockState();
     private static final BlockState STONE = Blocks.DEEPSLATE.defaultBlockState();
-    private static final BlockState SURFACE_BLOCK = Blocks.MOSS_BLOCK.defaultBlockState();
-    private static final BlockState SUBSURFACE_BLOCK = Blocks.TUFF.defaultBlockState();
     private static final BlockState CEILING_STONE = Blocks.END_STONE.defaultBlockState();
     private static final BlockState PILLAR_BLOCK = Blocks.BASALT.defaultBlockState();
     private static final BlockState ABYSS_BLOCK = Blocks.OBSIDIAN.defaultBlockState();
@@ -56,11 +69,33 @@ public class StarfallChunkGenerator extends ChunkGenerator {
     private final SimplexNoise detailNoise;
     private final SimplexNoise caveNoise;
 
+    // バイオーム別生成メカニズム
+    private final StarfallBiomeGenerator azureHillsGenerator = new AzureHillsGenerator();
+    private final StarfallBiomeGenerator scorchingSpiresGenerator = new ScorchingSpiresGenerator();
+
     public StarfallChunkGenerator(BiomeSource biomeSource) {
         super(biomeSource);
         this.baseNoise = new SimplexNoise(RandomSource.create(42019L));
         this.detailNoise = new SimplexNoise(RandomSource.create(91827L));
         this.caveNoise = new SimplexNoise(RandomSource.create(73513L));
+    }
+
+    /**
+     * 座標 (wx, wz) のバイオームに応じた固有の生成メカニズムを返す。
+     */
+    private StarfallBiomeGenerator resolveBiomeGenerator(int wx, int wz, RandomState randomState) {
+        if (randomState != null) {
+            Holder<Biome> biome = this.biomeSource.getNoiseBiome(
+                    QuartPos.fromBlock(wx),
+                    QuartPos.fromBlock(0),
+                    QuartPos.fromBlock(wz),
+                    randomState.sampler()
+            );
+            if (biome.is(SCORCHING_SPIRES_KEY)) {
+                return scorchingSpiresGenerator;
+            }
+        }
+        return azureHillsGenerator;
     }
 
     @Override
@@ -89,18 +124,20 @@ public class StarfallChunkGenerator extends ChunkGenerator {
             for (int lz = 0; lz < 16; lz++) {
                 int wz = chunkMinZ + lz;
 
+                StarfallBiomeGenerator biomeGen = resolveBiomeGenerator(wx, wz, randomState);
+
                 double macro = baseNoise.getValue(wx * 0.005, wz * 0.005);
                 double micro = detailNoise.getValue(wx * 0.022, wz * 0.022);
 
-                // 地上⇄天井を貫く巨柱（ピラー）
+                // 巨柱（バイオームが許可している場合のみ生成）
                 double pillarMask = baseNoise.getValue(wx * 0.011 + 100.0, wz * 0.011 - 100.0);
-                boolean isMegaPillar = pillarMask > 0.72;
+                boolean isMegaPillar = pillarMask > 0.72 && biomeGen.allowMegaPillar(wx, wz, pillarMask);
 
                 // 地上⇄地下を貫く縦穴（シンクホール）
-                boolean isSinkhole = !isMegaPillar && Math.abs(macro) < 0.032 && micro > 0.35;
+                boolean isSinkhole = false;
 
-                // 地表と天井の基準高度
-                int groundTopY = (int) Math.round(6.0 + macro * 18.0 + micro * 6.0);
+                // 地上・天井の基準高度
+                int groundTopY = biomeGen.getGroundTopY(wx, wz, macro, micro);
                 int ceilingBottomY = (int) Math.round(162.0 + macro * 14.0 + micro * 8.0);
                 boolean isCeilingGap = (macro < -0.58 && micro < 0.1);
 
@@ -119,45 +156,20 @@ public class StarfallChunkGenerator extends ChunkGenerator {
                             state = PILLAR_BLOCK;
                         }
                     } else if (y >= CEILING_MIN_Y) {
-                        // 天井層：逆さの天蓋＋裂け目＋星屑ライト
+                        // 天井層：地上バイオームとは独立して形成（仮実装）
                         if (!isCeilingGap && y >= ceilingBottomY) {
                             boolean isUnderside = (y == ceilingBottomY);
-                            if (isUnderside && micro > 0.62) {
-                                state = STAR_LIGHT;
-                            } else {
-                                state = CEILING_STONE;
-                            }
+                            state = (isUnderside && micro > 0.62) ? STAR_LIGHT : CEILING_STONE;
                         }
                     } else if (y >= OPEN_SKY_MIN_Y) {
-                        // 吹き抜け帯：3Dノイズを絞った浮遊島
-                        double islandNoise = caveNoise.getValue(wx * 0.018, y * 0.032, wz * 0.018);
-                        double verticalFade = 1.0 - Math.abs(y - 96.0) / 48.0;
-                        if (islandNoise + verticalFade * 0.25 > 0.62) {
-                            state = previousWasAir ? SURFACE_BLOCK : STONE;
-                        }
+                        // 吹き抜け帯：バイオーム固有ロジック
+                        state = biomeGen.getOpenSkyBlock(wx, y, wz, previousWasAir, macro, micro, caveNoise, AIR);
                     } else if (y >= GROUND_MIN_Y) {
-                        // 地上層：連続地表・台地（シンクホール部分は地下へ貫通）
-                        if (!isSinkhole && y <= groundTopY) {
-                            if (previousWasAir) {
-                                state = SURFACE_BLOCK;
-                            } else if (y >= groundTopY - 3) {
-                                state = SUBSURFACE_BLOCK;
-                            } else {
-                                state = STONE;
-                            }
-                        }
+                        // 地上層：バイオーム固有ロジック
+                        state = biomeGen.getGroundBlock(wx, y, wz, groundTopY, isSinkhole, previousWasAir, macro, micro, AIR);
                     } else {
-                        // 地下層（-64 ～ -17）：コンパクトな空洞＋柱状断崖
-                        if (isSinkhole && y >= -40) {
-                            state = AIR;
-                        } else {
-                            double n3d = caveNoise.getValue(wx * 0.022, y * 0.030, wz * 0.022);
-                            double pillar = Math.abs(detailNoise.getValue(wx * 0.035, wz * 0.035));
-                            boolean isFloorSlope = (y < -52 && macro + micro * 0.5 > -0.2);
-                            if (n3d > 0.14 || pillar < 0.055 || isFloorSlope) {
-                                state = (y < -45) ? ABYSS_BLOCK : (pillar < 0.055 ? PILLAR_BLOCK : STONE);
-                            }
-                        }
+                        // 地下層：バイオーム固有ロジック
+                        state = biomeGen.getUndergroundBlock(wx, y, wz, isSinkhole, macro, micro, caveNoise, detailNoise, AIR);
                     }
 
                     if (state != AIR) {
@@ -170,6 +182,12 @@ public class StarfallChunkGenerator extends ChunkGenerator {
                         previousWasAir = true;
                     }
                 }
+
+                // 列単位の装飾（結晶クラスタや高純度結晶など）
+                biomeGen.decorateColumn(
+                        chunk, worldPos, oceanFloor, worldSurface,
+                        lx, lz, wx, wz, groundTopY, isSinkhole, micro, detailNoise
+                );
             }
         }
 
@@ -224,9 +242,10 @@ public class StarfallChunkGenerator extends ChunkGenerator {
     public void addDebugScreenInfo(List<String> info, RandomState random, BlockPos pos) {
         int y = pos.getY();
         String zone = (y >= CEILING_MIN_Y) ? "Ceiling"
-                : (y >= OPEN_SKY_MIN_Y) ? "Open Sky / Islands"
+                : (y >= OPEN_SKY_MIN_Y) ? "Open Sky"
                 : (y >= GROUND_MIN_Y) ? "Ground"
                 : "Underground";
-        info.add(String.format("Starfall Zone: %s (Y: %d)", zone, y));
+        StarfallBiomeGenerator gen = resolveBiomeGenerator(pos.getX(), pos.getZ(), random);
+        info.add(String.format("Starfall Zone: %s | Gen: %s (Y: %d)", zone, gen.getDebugName(), y));
     }
 }

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/snow_height8",
+  "textures": {
+    "particle": "benthosbathos:block/static_magic_sediment",
+    "texture": "benthosbathos:block/static_magic_sediment"
+  }
+}

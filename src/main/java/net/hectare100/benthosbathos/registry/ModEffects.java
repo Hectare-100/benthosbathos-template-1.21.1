@@ -1,11 +1,16 @@
 package net.hectare100.benthosbathos.registry;
 
+import io.redspace.ironsspellbooks.api.registry.AttributeRegistry;
 import net.hectare100.benthosbathos.BenthosBathos;
 import net.hectare100.benthosbathos.effect.AbyssalBlessingEffect;
 import net.hectare100.benthosbathos.effect.EndlessDetonationEffect;
+import net.hectare100.benthosbathos.effect.MagicCrystallizationEffect;
 import net.hectare100.benthosbathos.effect.TrueTurtleMasterEffect;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -42,6 +47,39 @@ public class ModEffects {
             "swelling_blood_tide",
             net.hectare100.benthosbathos.effect.SwellingBloodTideEffect::new
     );
+
+    // 魔結晶化（定義上はバフ）
+    public static final DeferredHolder<MobEffect, MobEffect> MAGIC_CRYSTALLIZATION =
+            MOB_EFFECTS.register("magic_crystallization", () -> new MagicCrystallizationEffect()
+                    // 純粋な移動速度 -15%
+                    .addAttributeModifier(
+                            Attributes.MOVEMENT_SPEED,
+                            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "magic_crystallization_speed"),
+                            -0.15,
+                            AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
+                    )
+                    // 魔法威力の減衰（-25%）
+                    .addAttributeModifier(
+                            AttributeRegistry.SPELL_POWER,
+                            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "magic_crystallization_spell_power"),
+                            -0.25,
+                            AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
+                    )
+                    // 魔法のクールダウン延長（短縮率 -25%）
+                    .addAttributeModifier(
+                            AttributeRegistry.COOLDOWN_REDUCTION,
+                            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "magic_crystallization_cooldown"),
+                            -0.25,
+                            AttributeModifier.Operation.ADD_VALUE
+                    )
+                    // 副次効果：被魔法ダメージ 20% カット（魔法耐性 +20%）
+                    .addAttributeModifier(
+                            AttributeRegistry.SPELL_RESIST,
+                            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "magic_crystallization_spell_resist"),
+                            0.20,
+                            AttributeModifier.Operation.ADD_VALUE
+                    )
+            );
 
     public static void register(IEventBus eventBus) {
         MOB_EFFECTS.register(eventBus);

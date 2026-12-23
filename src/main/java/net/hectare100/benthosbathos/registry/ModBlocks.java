@@ -1,12 +1,17 @@
 package net.hectare100.benthosbathos.registry;
 
 import net.hectare100.benthosbathos.block.ExtinctMagmaBlock;
+import net.hectare100.benthosbathos.block.HighPurityStaticMagicCrystalBlock;
+import net.hectare100.benthosbathos.block.StaticMagicSedimentBlock;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.AmethystClusterBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -82,6 +87,62 @@ public class ModBlocks {
                             .sound(SoundType.DEEPSLATE)
             )
     );
+
+    // 1. 有機堆積物
+    public static final DeferredBlock<Block> ORGANIC_SEDIMENT = registerBlock("organic_sediment",
+            () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_BLUE)
+                    .strength(0.6f)
+                    .sound(SoundType.MOSS)));
+
+    // 2. 静的魔結晶の残渣
+    public static final DeferredBlock<Block> STATIC_MAGIC_CRYSTAL_RESIDUE = registerBlock("static_magic_crystal_residue",
+            () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_LIGHT_BLUE)
+                    .strength(1.0f, 1.5f)
+                    .sound(SoundType.AMETHYST)
+                    .lightLevel(state -> 2)));
+
+    // 3. 静的魔結晶石
+    public static final DeferredBlock<Block> STATIC_MAGIC_CRYSTAL_STONE = registerBlock("static_magic_crystal_stone",
+            () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_CYAN)
+                    .strength(2.5f, 6.0f)
+                    .requiresCorrectToolForDrops()
+                    .sound(SoundType.DEEPSLATE)));
+
+    // 4. 静的魔結晶（アメジスト状）
+    public static final DeferredBlock<Block> STATIC_MAGIC_CRYSTAL = registerBlock("static_magic_crystal",
+            () -> new AmethystClusterBlock(7.0f, 3.0f, BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.DIAMOND)
+                    .forceSolidOn()
+                    .noOcclusion()
+                    .strength(1.5f)
+                    .sound(SoundType.AMETHYST_CLUSTER)
+                    .lightLevel(state -> 6)
+                    .pushReaction(PushReaction.DESTROY)));
+
+    // 5. 高純度の静的魔結晶（ギミック付き・低確率生成）
+    public static final DeferredBlock<Block> HIGH_PURITY_STATIC_MAGIC_CRYSTAL = registerBlock("high_purity_static_magic_crystal",
+            () -> new
+                    HighPurityStaticMagicCrystalBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.DIAMOND)
+                    .strength(4.0f, 12.0f)
+                    .requiresCorrectToolForDrops()
+                    .sound(SoundType.LARGE_AMETHYST_BUD)
+                    .lightLevel(state -> 12)));
+
+    // 静的魔性堆積物（雪の層状・水色に輝く有害な堆積物）
+    public static final DeferredBlock<Block> STATIC_MAGIC_SEDIMENT = registerBlock("static_magic_sediment",
+            () -> new StaticMagicSedimentBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_LIGHT_BLUE)
+                    .replaceable()
+                    .forceSolidOff()
+                    .strength(0.2f)
+                    .sound(SoundType.POWDER_SNOW)
+                    .lightLevel(state -> Math.min(12, 4 + state.getValue(SnowLayerBlock.LAYERS)))
+                    .isViewBlocking((state, level, pos) -> state.getValue(SnowLayerBlock.LAYERS) >= 8)
+                    .pushReaction(PushReaction.DESTROY)));
 
     // ブロックとBlockItemを同時に登録するヘルパー
     private static <T extends Block> DeferredBlock<T> registerBlock(String name, Supplier<T> block) {

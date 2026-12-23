@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=down":  { "model": "benthosbathos:block/static_magic_crystal", "x": 180 },
+    "facing=east":  { "model": "benthosbathos:block/static_magic_crystal", "x": 90, "y": 90 },
+    "facing=north": { "model": "benthosbathos:block/static_magic_crystal", "x": 90 },
+    "facing=south": { "model": "benthosbathos:block/static_magic_crystal", "x": 90, "y": 180 },
+    "facing=up":    { "model": "benthosbathos:block/static_magic_crystal" },
+    "facing=west":  { "model": "benthosbathos:block/static_magic_crystal", "x": 90, "y": 270 }
+  }
+}
