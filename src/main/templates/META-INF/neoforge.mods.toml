@@ -44,3 +44,6 @@ type="required"
 versionRange="[1.8,)"
 ordering="AFTER"
 side="BOTH"
+
+[[mixins]]
+config = "benthosbathos.mixins.json"

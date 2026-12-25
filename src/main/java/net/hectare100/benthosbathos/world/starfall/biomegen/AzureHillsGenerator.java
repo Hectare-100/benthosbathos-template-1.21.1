@@ -194,13 +194,18 @@ public class AzureHillsGenerator implements StarfallBiomeGenerator {
             int hash = posHash(wx, wz);
             double roll = (hash & 0xFFFF) / 65536.0;
             if (roll < 0.025) {
-                int crystalY = groundTopY + 1;
-                worldPos.set(wx, crystalY, wz);
-                if (chunk.getBlockState(worldPos).isAir()) {
-                    BlockState crystal = staticCrystalUp();
-                    chunk.setBlockState(worldPos, crystal, false);
-                    oceanFloor.update(lx, crystalY, lz, crystal);
-                    worldSurface.update(lx, crystalY, lz, crystal);
+                // 直下（地表）が有機堆積物なら生成をスキップ
+                worldPos.set(wx, groundTopY, wz);
+                BlockState groundState = chunk.getBlockState(worldPos);
+                if (!groundState.is(ModBlocks.ORGANIC_SEDIMENT.get())) {
+                    int crystalY = groundTopY + 1;
+                    worldPos.set(wx, crystalY, wz);
+                    if (chunk.getBlockState(worldPos).isAir()) {
+                        BlockState crystal = staticCrystalUp();
+                        chunk.setBlockState(worldPos, crystal, false);
+                        oceanFloor.update(lx, crystalY, lz, crystal);
+                        worldSurface.update(lx, crystalY, lz, crystal);
+                    }
                 }
             }
         }

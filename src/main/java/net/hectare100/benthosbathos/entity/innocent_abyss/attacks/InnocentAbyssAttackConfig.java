@@ -180,13 +180,6 @@ public final class InnocentAbyssAttackConfig {
         }
     }
 
-    // 1. 深淵の三日月斬（全フェーズ共通・近〜中距離突進）
-    public static final AttackSpec ABYSSAL_CRESCENT_SLASH = AttackSpec.ofSeconds(
-            3.0, 2.0, 8.0,
-            35, 0.40D, 48.0D,
-            PhaseRequirement.ALL
-    );
-
     // 2. 毒泡ブレス（前半戦限定）
     public static final AttackSpec TOXIC_BUBBLE_BARRAGE = AttackSpec.ofSeconds(
             2.0, 3.0, 10.0,
