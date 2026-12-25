@@ -2,6 +2,7 @@ package net.hectare100.benthosbathos.entity;
 
 import net.hectare100.benthosbathos.entity.innocent_abyss.InnocentAbyssCombatGoal;
 import net.hectare100.benthosbathos.entity.innocent_abyss.InnocentAbyssHateManager;
+import net.hectare100.benthosbathos.registry.ModItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -25,7 +26,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -855,6 +858,32 @@ public class InnocentAbyssEntity extends Monster implements GeoEntity {
             }
             return PlayState.STOP;
         }));
+    }
+
+    @Override
+    protected void dropCustomDeathLoot(ServerLevel level, DamageSource damageSource, boolean recentlyHit) {
+        super.dropCustomDeathLoot(level, damageSource, recentlyHit);
+
+        int dropCount = 16;
+        for (int i = 0; i < dropCount; i++) {
+            double angle = (Math.PI * 2.0 * i / dropCount) + (this.random.nextDouble() - 0.5) * 0.25;
+            double speed = 0.25 + this.random.nextDouble() * 0.20;
+            double vx = Math.cos(angle) * speed;
+            double vy = 0.35 + this.random.nextDouble() * 0.20;
+            double vz = Math.sin(angle) * speed;
+
+            ItemStack stack = new ItemStack(ModItems.DECOMPOSER_FASCIA.get());
+            ItemEntity itemEntity = new ItemEntity(
+                    level,
+                    this.getX(),
+                    this.getY() + this.getBbHeight() * 0.5,
+                    this.getZ(),
+                    stack
+            );
+            itemEntity.setDeltaMovement(vx, vy, vz);
+            itemEntity.setDefaultPickUpDelay();
+            level.addFreshEntity(itemEntity);
+        }
     }
 
     @Override

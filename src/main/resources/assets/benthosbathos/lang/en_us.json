@@ -1,20 +1,172 @@
 {
-  "school.benthosbathos.benthos_bathos": "Benthos Bathos",
-  "attribute.benthosbathos.benthos_spell_power": "Benthos Bathos Spell Power",
-  "attribute.benthosbathos.benthos_magic_resist": "Benthos Bathos Magic Resist",
-
-  "item.benthosbathos.abyss_fish": "Abyss Fish",
-  "item.benthosbathos.benthos_rune": "Benthos Rune",
-  "item.benthosbathos.benthos_upgrade_orb": "Benthos Upgrade Orb",
+  "itemGroup.benthosbathos": "BenthosBathos",
+  "school.benthosbathos.benthos_bathos": "BenthosBathos",
+  "attribute.benthosbathos.benthos_spell_power": "BenthosBathos Spell Power",
+  "attribute.benthosbathos.benthos_magic_resist": "BenthosBathos Magic Resist",
 
   "item.benthosbathos.abyss_fish": "Abyss Fish",
   "item.benthosbathos.benthos_rune": "Benthos Rune",
   "item.benthosbathos.benthos_upgrade_orb": "Benthos Upgrade Orb",
 
   "spell.benthosbathos.abyssal_pressure": "Abyssal Pressure",
-  "spell.benthosbathos.abyssal_pressure.guide": "Condenses abyssal water pressure around the caster, crushing nearby enemies with damage, Slowness, Weakness, and Darkness.",
+  "spell.benthosbathos.abyssal_pressure.guide": "Manifests the crushing water pressure of the deep sea, compressing enemies within the area.",
 
   "spell.benthosbathos.trench_torrent": "Trench Torrent",
-  "spell.benthosbathos.trench_torrent.guide": "Replaces all tagged fluids in a cubic area beyond the targeted block with air. Refunds mana proportional to the percentage of blocks replaced, up to 100%."
+  "spell.benthosbathos.trench_torrent.guide": "Replaces liquid with air starting from the targeted block. Restores mana proportional to the amount replaced, refunding the full cost at 100%.",
 
+  "spell.benthosbathos.torrent_of_life": "Torrent of Life",
+  "spell.benthosbathos.torrent_of_life.guide": "Summons countless fish and unleashes them forward like a torrent. Both range and fish count increase explosively with level.",
+  "entity.benthosbathos.small_fish": "Small Fish",
+
+  "spell.benthosbathos.abyssal_duelist": "Abyssal Duelist",
+  "spell.benthosbathos.abyssal_duelist.guide": "Summons a swordfish from the abyss. It acts autonomously and strikes enemies several times.",
+  "entity.benthosbathos.swordfish_duelist": "Abyssal Duelist",
+
+  "spell.benthosbathos.phantasmal_light_axis": "Phantasmal Light Axis",
+  "spell.benthosbathos.phantasmal_light_axis.guide": "After casting, summons a volley of floating jellyfish around you. They lock onto nearby enemies and fire slow-homing beams of light.",
+  "entity.benthosbathos.phantasmal_jellyfish": "Phantasmal Jellyfish",
+
+  "spell.benthosbathos.implosion_collapse": "Implosion Collapse",
+  "spell.benthosbathos.implosion_collapse.guide": "Launches a slow, bouncing bubble that grows over time. Targets caught inside are carried along until it exceeds its limit, rapidly shrinking before erupting in a massive explosion with violent knockback.",
+  "entity.benthosbathos.implosion_bubble": "Implosion Bubble",
+
+  "spell.benthosbathos.abyssal_blessing": "Abyssal Blessing",
+  "spell.benthosbathos.abyssal_blessing.guide": "Bestows the favor of the abyss, granting effects equivalent to Water Breathing, Conduit Power, and Dolphin's Grace. You may begin to suffocate on land, though touching water restores you.",
+  "spell.benthosbathos.true_turtle_master": "True Turtle Master",
+  "spell.benthosbathos.true_turtle_master.guide": "Embodies the secret art of the shell. While active, press Sneak and Jump together and hold Sneak to maintain an impregnable stance.",
+
+  "effect.benthosbathos.abyssal_blessing": "Abyssal Blessing",
+  "effect.benthosbathos.true_turtle_master": "True Turtle Master",
+
+  "item.benthosbathos.null_caster": "Null Caster",
+
+  "block.benthosbathos.abyssal_stone": "Abyssal Stone",
+  "block.benthosbathos.extinct_magma_block": "Extinct Magma Block",
+  "block.benthosbathos.seething_obsidian": "Seething Obsidian",
+
+  "block.benthosbathos.abyss_lamp": "Abyss Lamp",
+  "block.benthosbathos.abyss_seaweed": "Abyss Seaweed",
+  "block.benthosbathos.benthos_crystal_ore": "Benthos Crystal Ore",
+
+  "item.benthosbathos.abyss_weed_fruit": "Abyss Weed Fruit",
+  "item.benthosbathos.benthos_crystal": "Benthos Crystal",
+  "item.benthosbathos.excited_benthos_crystal": "Excited Benthos Crystal",
+
+  "biome.benthosbathos.black_sea": "Black Sea",
+
+  "entity.benthosbathos.innocent_abyss": "Decomposer of the Innocent Abyss",
+  "item.benthosbathos.innocent_abyss_spawn_egg": "Decomposer of the Innocent Abyss Spawn Egg",
+
+  "message.benthosbathos.boss_preparing": "%s is preparing %s...",
+
+  "entity.benthosbathos.abyssal_implosion_bubble": "Pure White Implosion Bubble",
+
+  "attack.benthosbathos.innocent_abyss.abyssal_crescent_slash": "Test Attack",
+  "attack.benthosbathos.innocent_abyss.toxic_bubble_barrage": "Dismantling Toxic Spores",
+  "attack.benthosbathos.innocent_abyss.starlight": "Starlight",
+  "attack.benthosbathos.innocent_abyss.abyssal_implosion_collapse": "Abyssal Implosion Collapse",
+  "attack.benthosbathos.innocent_abyss.dismantling_ray": "Dismantling Ray",
+  "entity.benthosbathos.dismantling_ray": "Dismantling Ray",
+  "attack.benthosbathos.innocent_abyss.chain_collapse": "Chain Collapse",
+  "attack.benthosbathos.innocent_abyss.subterranean_blast": "Subterranean Blast",
+
+  "school.benthosbathos.abyss_force": "Abyss Force",
+  "attribute.benthosbathos.abyss_force_spell_power": "Abyss Force Spell Power",
+  "attribute.benthosbathos.abyss_force_magic_resist": "Abyss Force Magic Resist",
+  "death.attack.abyss_force_magic": "%1$s was erased by the power of Abyss Force",
+  "death.attack.abyss_force_magic.player": "%1$s was erased by %2$s's Abyss Force",
+
+  "effect.benthosbathos.endless_detonation": "Endless Detonation",
+  "effect.benthosbathos.endless_detonation.description": "Meteor Rain's internal charge reaches a critical state, triggering chain explosions on strikes and ground slams",
+  "spell.benthosbathos.endless_detonation": "Endless Detonation",
+  "spell.benthosbathos.endless_detonation.guide": "After a 3-second charge, grants 'Endless Detonation' to Meteor Rain for 2 minutes.",
+
+  "item.benthosbathos.meteor_rain": "Meteor Rain",
+  "entity.benthosbathos.blaze_leap_explosion": "Endless Blastflame",
+
+  "item.benthosbathos.abyssalite_shard": "Abyssalite Shard",
+  "item.benthosbathos.abyssal_ember": "Abyssal Ember",
+  "item.benthosbathos.abyssal_ember.desc": "Within the faded shard's core lingers a faint heat leaked from a distant, alien realm.",
+
+  "item.benthosbathos.seething_wrath": "Seething Wrath",
+  "item.benthosbathos.seething_wrath.desc": "A fierce, aimless fury that still boils violently even at the bottom of the deep sea.",
+
+  "item.benthosbathos.magic_charm_pouch": "Magic Charm Pouch",
+  "message.benthosbathos.pouch_sealed": "Charm Pouch sealed (Equippable)",
+  "message.benthosbathos.pouch_unsealed": "Charm Pouch unsealed (Can store runes)",
+  "tooltip.benthosbathos.pouch.state_sealed": "[Sealed] Equip to gain rune blessings",
+  "tooltip.benthosbathos.pouch.state_unsealed": "[Unsealed] Right-click runes to insert or remove",
+  "tooltip.benthosbathos.pouch.hint": "Right-click air to toggle Sealed/Unsealed",
+  "tooltip.benthosbathos.pouch.capacity": "Stored Runes: %s / %s",
+
+  "item.benthosbathos.abyssalite_ingot": "Abyssalite Ingot",
+
+  "item.benthosbathos.cursed_steel": "Cursed Steel",
+  "item.benthosbathos.conceiter": "Artificial Relic: Stake of Folly (Conceiter)",
+  "item.benthosbathos.conceiter.desc": "\"Just drive all your wounds and memories into others—never knowing it is your own soul you are carving away.\"",
+  "item.benthosbathos.conceiter.ability": "Grows sharper the closer its wielder is to death, forcing their blessings and the curse of old wounds into whoever it pierces",
+  "item.benthosbathos.conceiter.boss_effect": "Corrodes otherworldly laws, temporarily halting the healing of wounds—yet a faint echo of the pain recoils upon the wielder",
+  "spell.benthosbathos.withering_lightning": "Withering Lightning",
+  "spell.benthosbathos.withering_lightning.guide": "A forbidden hex meant only for abyssal relics, forcefully sealed within an artificial black stake. Thrusts out pitch-black lightning to weaken the target and temporarily corrode even otherworldly regeneration. Its owner believes it a mere convenient curse-tool, unaware that what is truly impaled is their own self.",
+
+  "item.benthosbathos.staber": "Artificial Relic - Bloodpiercer (Staber)",
+  "spell.benthosbathos.ancient_blood_pact": "Ancient Blood Pact",
+  "effect.benthosbathos.thirsty_contractor": "Thirsty Contractor",
+  "effect.benthosbathos.blood_pact": "Blood Pact",
+  "effect.benthosbathos.swelling_blood_tide": "Swelling Blood Tide",
+
+  "item.benthosbathos.dimensional_compass": "Dimensional Compass",
+
+  "item.benthosbathos.crimson_ocean_chalice": "Chalice of the Crimson Ocean",
+  "item.benthosbathos.crimson_ocean_chalice.desc": "A blood-red chalice that awakens the heartbeat of the abyss.",
+  "item.benthosbathos.crimson_ocean_chalice.usage": "Within 100m of a Darkness Sinkhole, face its center and hold right-click",
+  "block.benthosbathos.abyssal_barrier": "Abyssal Barrier",
+  "entity.benthosbathos.sinkhole_ritual": "Abyssal Summoning Ritual",
+  "message.benthosbathos.chalice.not_facing_sinkhole": "You must be within 100m of a Darkness Sinkhole and facing its center",
+  "message.benthosbathos.chalice.already_active": "An abyssal ritual is already in progress",
+  "message.benthosbathos.chalice.interrupted": "The ritual was interrupted",
+  "message.benthosbathos.chalice.charging": "Resonating with the abyss... %s%%",
+  "message.benthosbathos.chalice.summoned": "From the depths of the abyss, the 'Innocent Abyss' has descended!",
+
+  "item.benthosbathos.abyss_attack_debugger": "Abyss Attack Debugger Staff (Debug)",
+
+  "item.benthosbathos.shrimp_organ": "Shrimp Organ",
+  "item.benthosbathos.abyssal_tentacle": "Abyssal Tentacle",
+  "item.benthosbathos.decomposer_fascia": "Decomposer Fascia",
+  "item.benthosbathos.abyssal_rim_core": "Abyssal Rim Core",
+
+  "tooltip.benthosbathos.shrimp_organ.desc": "A biological organ harvested from an abyssal crustacean. Faint bioluminescent nerves still pulse within.",
+  "tooltip.benthosbathos.abyssal_tentacle.desc": "A predatory tentacle that formed the chalk-white crown. Still twitches with faint lingering impulses.",
+  "tooltip.benthosbathos.decomposer_fascia.desc": "A translucent membrane worn by the abyssal decomposer. Effortlessly deflects water pressure and gravity.",
+  "tooltip.benthosbathos.abyssal_rim_core.desc": "A crystal core embodying the outer rim of the abyss. Distant ocean stars pulse deep within.",
+
+  "block.benthosbathos.cracked_abyssal_stone": "Cracked Abyssal Stone",
+  "block.benthosbathos.starfall_portal": "Starfall Rift",
+  "tooltip.benthosbathos.abyssal_rim_core.use": "Use on ground: Consumes %s mana to open a rift to Starfall",
+  "message.benthosbathos.not_enough_mana": "Not enough mana to open the rift (Required mana: %s)",
+
+  "block.benthosbathos.organic_sediment": "Organic Sediment",
+  "block.benthosbathos.static_magic_crystal_residue": "Static Magic Crystal Residue",
+  "block.benthosbathos.static_magic_crystal_stone": "Static Magic Crystal Stone",
+  "block.benthosbathos.static_magic_crystal": "Static Magic Crystal",
+  "block.benthosbathos.high_purity_static_magic_crystal": "High-Purity Static Magic Crystal",
+  "biome.benthosbathos.azure_hills": "Azure Hills",
+  "biome.benthosbathos.scorching_spires": "Scorching Spires",
+
+  "block.benthosbathos.static_magic_sediment": "Static Magic Sediment",
+  "effect.benthosbathos.magic_crystallization": "Magic Crystallization",
+  "block.benthosbathos.dynamic_magic_fire": "Dynamic Magic Fire",
+  "effect.benthosbathos.magic_burning": "Magic Burning",
+  "block.benthosbathos.ember_residue": "Ember Residue",
+
+  "death.attack.benthosbathos.magic_burning": "%1$s's soul burned to ash",
+  "death.attack.benthosbathos.magic_burning.player": "%1$s's soul was burned to ash by %2$s",
+
+  "item.benthosbathos.rainbow_sheepskin": "Rainbow Sheepskin",
+  "item.benthosbathos.rainbow_sheepskin.desc": "Obtained from a mythical creature that shimmers in rainbow hues",
+
+  "item.benthosbathos.silence_essence": "Silence Essence",
+  "item.benthosbathos.rainbow_parchment": "Rainbow Parchment",
+  "item.benthosbathos.rainbow_parchment.rarity": "Rarity: %s",
+  "item.benthosbathos.rainbow_parchment.desc": "Duplicates the corresponding scroll at an Arcane Anvil"
 }

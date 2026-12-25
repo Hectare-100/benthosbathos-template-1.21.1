@@ -73,7 +73,6 @@ public class InnocentAbyssCombatGoal extends Goal {
      */
     public static List<BossAttackAction> createAllAttacks() {
         List<BossAttackAction> list = new ArrayList<>();
-        list.add(new AbyssalCrescentSlashAttack());
         list.add(new ToxicBubbleBarrageAttack());
         list.add(new StarlightAttack());
         list.add(new AbyssalImplosionCollapseAttack());
