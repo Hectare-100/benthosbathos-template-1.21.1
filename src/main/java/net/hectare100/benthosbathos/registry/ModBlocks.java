@@ -1,8 +1,6 @@
 package net.hectare100.benthosbathos.registry;
 
-import net.hectare100.benthosbathos.block.ExtinctMagmaBlock;
-import net.hectare100.benthosbathos.block.HighPurityStaticMagicCrystalBlock;
-import net.hectare100.benthosbathos.block.StaticMagicSedimentBlock;
+import net.hectare100.benthosbathos.block.*;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.AmethystClusterBlock;
@@ -183,4 +181,45 @@ public class ModBlocks {
             "starfall_portal",
             net.hectare100.benthosbathos.block.StarfallPortalBlock::new
     );
+
+    // 動的魔結晶（ブロック）
+    public static final DeferredBlock<Block> DYNAMIC_MAGIC_CRYSTAL = registerBlock("dynamic_magic_crystal",
+            () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_MAGENTA)
+                    .strength(2.5f, 6.0f)
+                    .requiresCorrectToolForDrops()
+                    .sound(SoundType.AMETHYST)
+                    .lightLevel(state -> 4)));
+
+    // 燃え殻の残渣（雪状）
+    public static final DeferredBlock<Block> EMBER_RESIDUE = registerBlock("ember_residue",
+            () -> new EmberResidueBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_BLACK)
+                    .replaceable()
+                    .forceSolidOff()
+                    .strength(0.2f)
+                    .sound(SoundType.POWDER_SNOW)
+                    .lightLevel(state -> 2)
+                    .isViewBlocking((state, level, pos) -> state.getValue(SnowLayerBlock.LAYERS) >= 8)
+                    .pushReaction(PushReaction.DESTROY)));
+
+    // 動的魔性炎（バニラ炎テクスチャをピンクに染色して流用）
+    public static final DeferredBlock<Block> DYNAMIC_MAGIC_FIRE = registerBlock("dynamic_magic_fire",
+            () -> new DynamicMagicFireBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_PINK)
+                    .replaceable()
+                    .noCollission()
+                    .instabreak()
+                    .lightLevel(state -> 15)
+                    .sound(SoundType.WOOL)
+                    .pushReaction(PushReaction.DESTROY)));
+
+    // 高純度な動的魔結晶（ブロック）
+    public static final DeferredBlock<Block> HIGH_PURITY_DYNAMIC_MAGIC_CRYSTAL = registerBlock("high_purity_dynamic_magic_crystal",
+            () -> new HighPurityDynamicMagicCrystalBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_PINK)
+                    .strength(4.0f, 12.0f)
+                    .requiresCorrectToolForDrops()
+                    .sound(SoundType.LARGE_AMETHYST_BUD)
+                    .lightLevel(state -> 12)));
 }

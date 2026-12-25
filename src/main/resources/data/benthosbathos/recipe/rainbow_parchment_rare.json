@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "EEE",
+    "ISF",
+    "EEE"
+  ],
+  "key": {
+    "E": { "item": "benthosbathos:silence_essence" },
+    "I": { "item": "irons_spellbooks:rare_ink" },
+    "S": { "item": "benthosbathos:rainbow_sheepskin" },
+    "F": { "item": "benthosbathos:abyssal_ember" }
+  },
+  "result": {
+    "id": "benthosbathos:rainbow_parchment",
+    "count": 1,
+    "components": {
+      "benthosbathos:parchment_rarity": "rare"
+    }
+  }
+}

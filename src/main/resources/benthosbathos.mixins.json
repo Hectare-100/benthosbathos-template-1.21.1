@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "net.hectare100.benthosbathos.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "ServerLevelMixin",
+    "ArcaneAnvilMenuMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

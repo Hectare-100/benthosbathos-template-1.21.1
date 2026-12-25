@@ -2,10 +2,7 @@ package net.hectare100.benthosbathos.registry;
 
 import io.redspace.ironsspellbooks.api.registry.AttributeRegistry;
 import net.hectare100.benthosbathos.BenthosBathos;
-import net.hectare100.benthosbathos.effect.AbyssalBlessingEffect;
-import net.hectare100.benthosbathos.effect.EndlessDetonationEffect;
-import net.hectare100.benthosbathos.effect.MagicCrystallizationEffect;
-import net.hectare100.benthosbathos.effect.TrueTurtleMasterEffect;
+import net.hectare100.benthosbathos.effect.*;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffect;
@@ -84,4 +81,23 @@ public class ModEffects {
     public static void register(IEventBus eventBus) {
         MOB_EFFECTS.register(eventBus);
     }
+
+    // 魔性燃焼（バニラ炎上の代替・マナ回復強化・魔法威力+20%）
+    public static final DeferredHolder<MobEffect, MobEffect> MAGIC_BURNING =
+            MOB_EFFECTS.register("magic_burning", () -> new MagicBurningEffect()
+                    // マナ回復強化（例: +50%）
+                    .addAttributeModifier(
+                            AttributeRegistry.MANA_REGEN,
+                            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "magic_burning_mana_regen"),
+                            0.50,
+                            AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
+                    )
+                    // 魔法威力 +20%
+                    .addAttributeModifier(
+                            AttributeRegistry.SPELL_POWER,
+                            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "magic_burning_spell_power"),
+                            0.20,
+                            AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
+                    )
+            );
 }

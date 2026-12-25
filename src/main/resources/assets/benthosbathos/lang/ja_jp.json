@@ -156,6 +156,19 @@
   "biome.benthosbathos.scorching_spires": "灼熱の尖壌",
 
   "block.benthosbathos.static_magic_sediment": "静的魔性堆積物",
+  "effect.benthosbathos.magic_crystallization": "魔結晶化",
+  "block.benthosbathos.dynamic_magic_fire": "動的魔性炎",
+  "effect.benthosbathos.magic_burning": "魔性燃焼",
+  "block.benthosbathos.ember_residue": "燃え殻の残渣",
 
-  "effect.benthosbathos.magic_crystallization": "魔結晶化"
+  "death.attack.benthosbathos.magic_burning": "%1$sの魂は焼え尽きた",
+  "death.attack.benthosbathos.magic_burning.player": "%1$sは%2$sによって魂を燃やし尽くされた",
+
+  "item.benthosbathos.rainbow_sheepskin": "虹色の羊皮",
+  "item.benthosbathos.rainbow_sheepskin.desc": "虹色に輝く幻の動物から入手できる",
+
+  "item.benthosbathos.silence_essence": "静寂のエッセンス",
+  "item.benthosbathos.rainbow_parchment": "虹色の羊皮紙",
+  "item.benthosbathos.rainbow_parchment.rarity": "レアリティ: %s",
+  "item.benthosbathos.rainbow_parchment.desc": "秘術の鉄床で対応するスクロールを複製する"
 }

@@ -6,23 +6,32 @@ import net.hectare100.benthosbathos.client.*;
 import net.hectare100.benthosbathos.client.particle.PaleAquaGlowParticle;
 import net.hectare100.benthosbathos.client.renderer.*;
 import net.hectare100.benthosbathos.item.NullCasterItem;
+import net.hectare100.benthosbathos.item.RainbowParchmentItem;
 import net.hectare100.benthosbathos.registry.*;
 import net.hectare100.benthosbathos.registry.ModDataComponents.NullCasterData;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.EffectRenderingInventoryScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.client.renderer.FogRenderer;
 import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.minecraft.client.renderer.item.ItemProperties;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.SectionPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
@@ -31,13 +40,14 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterItemDecorationsEvent;
 import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
+import net.neoforged.neoforge.client.extensions.common.IClientMobEffectExtensions;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import org.joml.Vector3f;
-
 
 import java.util.List;
 
@@ -80,51 +90,33 @@ public class BenthosBathosClient {
                 ModEntities.SPELL_WITHERING_LIGHTNING.get(),
                 WitheringLightningRenderer::new
         );
-
         // 無垢なる深淵：解体の光条
         event.registerEntityRenderer(
                 ModEntities.DISMANTLING_RAY.get(),
                 DismantlingRayRenderer::new
         );
-
-        event.registerEntityRenderer(ModEntities.CONCEITER_PROJECTILE.get(),
-                ConceiterProjectileRenderer::new);
-
+        event.registerEntityRenderer(ModEntities.CONCEITER_PROJECTILE.get(), ConceiterProjectileRenderer::new);
         event.registerEntityRenderer(ModEntities.BLAZE_LEAP_EXPLOSION.get(), BlazeLeapExplosionRenderer::new);
-
         // 無垢なる深淵：シンクホール召喚儀式の暗黒煙柱・結界レンダラー
         event.registerEntityRenderer(
                 ModEntities.SINKHOLE_RITUAL.get(),
                 SinkholeRitualRenderer::new
         );
-
         // 無垢なる深淵：地割れ波打ちブロック演出
         event.registerEntityRenderer(
                 ModEntities.ABYSSAL_GROUND_WAVE_BLOCK.get(),
                 AbyssalGroundWaveBlockRenderer::new
         );
-
         // 星卸しゲート召喚儀式
         event.registerEntityRenderer(
                 ModEntities.GATE_RITUAL.get(),
                 GateRitualRenderer::new
         );
-
-        event.registerEntityRenderer(ModEntities.GATE_RITUAL.get(), GateRitualRenderer::new);
-
         event.registerBlockEntityRenderer(
                 net.hectare100.benthosbathos.registry.ModBlockEntities.STARFALL_PORTAL.get(),
                 net.hectare100.benthosbathos.client.renderer.StarfallPortalBlockEntityRenderer::new
         );
-        event.registerEntityRenderer(
-                net.hectare100.benthosbathos.registry.ModEntities.ABYSSAL_FALL_ANCHOR.get(),
-                net.minecraft.client.renderer.entity.NoopRenderer::new
-
-
-        );
-        event.registerEntityRenderer(ModEntities.GATE_RITUAL.get(), GateRitualRenderer::new);
         event.registerEntityRenderer(ModEntities.ABYSSAL_FALL_ANCHOR.get(), NoopRenderer::new);
-
     }
 
     // =========================================================================
@@ -137,7 +129,7 @@ public class BenthosBathosClient {
     }
 
     // =========================================================================
-    // 3. 黒い水 ＆ カスタムアイテムレンダラー拡張登録
+    // 3. 黒い水 ＆ カスタムアイテム・エフェクトレンダラー拡張登録
     // =========================================================================
     @SubscribeEvent
     public static void onRegisterClientExtensions(RegisterClientExtensionsEvent event) {
@@ -209,6 +201,68 @@ public class BenthosBathosClient {
             }
         }, ModItems.ABYSSALITE_INGOT.get());
 
+        // 虹色の羊皮用：斜めに推移するグラデーション＋発光レンダラー
+        event.registerItem(new IClientItemExtensions() {
+            private RainbowSheepskinRenderer renderer;
+
+            @Override
+            public BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                if (this.renderer == null) {
+                    this.renderer = new RainbowSheepskinRenderer();
+                }
+                return this.renderer;
+            }
+        }, ModItems.RAINBOW_SHEEPSKIN.get());
+
+        // 虹色の羊皮紙用：本体のみ描画（右下のインク重ねは IItemDecorator で処理）
+        event.registerItem(new IClientItemExtensions() {
+            private RainbowParchmentRenderer renderer;
+
+            @Override
+            public BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                if (this.renderer == null) {
+                    this.renderer = new RainbowParchmentRenderer();
+                }
+                return this.renderer;
+            }
+        }, ModItems.RAINBOW_PARCHMENT.get());
+
+        // 魔性燃焼のエフェクトアイコンに動的魔性炎テクスチャを直接流用
+        event.registerMobEffect(new IClientMobEffectExtensions() {
+            private static final ResourceLocation ICON_SPRITE = ResourceLocation.fromNamespaceAndPath(
+                    BenthosBathos.MODID, "block/dynamic_magic_fire_0"
+            );
+
+            @Override
+            public boolean renderInventoryIcon(
+                    MobEffectInstance instance,
+                    EffectRenderingInventoryScreen<?> screen,
+                    GuiGraphics guiGraphics,
+                    int x, int y, int blitOffset
+            ) {
+                var sprite = Minecraft.getInstance()
+                        .getTextureAtlas(TextureAtlas.LOCATION_BLOCKS)
+                        .apply(ICON_SPRITE);
+                guiGraphics.blit(x + 1, y + 7, blitOffset, 16, 16, sprite);
+                return true;
+            }
+
+            @Override
+            public boolean renderGuiIcon(
+                    MobEffectInstance instance,
+                    Gui gui,
+                    GuiGraphics guiGraphics,
+                    int x, int y, float z, float alpha
+            ) {
+                var sprite = Minecraft.getInstance()
+                        .getTextureAtlas(TextureAtlas.LOCATION_BLOCKS)
+                        .apply(ICON_SPRITE);
+                guiGraphics.setColor(1.0F, 1.0F, 1.0F, alpha);
+                guiGraphics.blit(x + 4, y + 4, 0, 16, 16, sprite);
+                guiGraphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+                return true;
+            }
+        }, ModEffects.MAGIC_BURNING.get());
     }
 
     // =========================================================================
@@ -304,9 +358,13 @@ public class BenthosBathosClient {
     }
 
     // =========================================================================
-    // 6. アイテムプロパティ ＆ 追加モデルの登録
+    // 6. MOD バスイベント（アイテムプロパティ・追加モデル・アイテム装飾登録）
     // =========================================================================
-    @EventBusSubscriber(modid = BenthosBathos.MODID, value = Dist.CLIENT)
+    @EventBusSubscriber(
+            modid = BenthosBathos.MODID,
+            bus = EventBusSubscriber.Bus.MOD,
+            value = Dist.CLIENT
+    )
     public static class ModBusClientEvents {
         @SubscribeEvent
         public static void onClientSetup(FMLClientSetupEvent event) {
@@ -334,10 +392,40 @@ public class BenthosBathosClient {
         public static void onRegisterAdditionalModels(net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional event) {
             event.register(AbyssaliteIngotRenderer.BASE_MODEL_LOC);
         }
+
+        @SubscribeEvent
+        public static void onRegisterItemDecorations(RegisterItemDecorationsEvent event) {
+            event.register(ModItems.RAINBOW_PARCHMENT.get(), (guiGraphics, font, stack, xOffset, yOffset) -> {
+                String rarityKey = RainbowParchmentItem.getRarityKey(stack);
+                String inkId = switch (rarityKey) {
+                    case "uncommon" -> "uncommon_ink";
+                    case "rare" -> "rare_ink";
+                    case "epic" -> "epic_ink";
+                    case "legendary" -> "legendary_ink";
+                    default -> "common_ink";
+                };
+                Item inkItem = BuiltInRegistries.ITEM.get(
+                        ResourceLocation.fromNamespaceAndPath("irons_spellbooks", inkId)
+                );
+                if (inkItem == Items.AIR) {
+                    return false;
+                }
+
+                ItemStack inkStack = new ItemStack(inkItem);
+                var pose = guiGraphics.pose();
+                pose.pushPose();
+                // 16x16 スロットの右下（+8, +8）へ移動し、0.5 倍に縮小して重ね描画
+                pose.translate(xOffset + 8.0F, yOffset + 8.0F, 150.0F);
+                pose.scale(0.5F, 0.5F, 1.0F);
+                guiGraphics.renderFakeItem(inkStack, 0, 0);
+                pose.popPose();
+                return true;
+            });
+        }
     }
 
     // =========================================================================
-    // ★ 修正版：『満ちる血潮』効果中の赤色ハイライト描画 ＆ サバイバル限定スロット固定
+    // 7. 『満ちる血潮』効果中のサバイバル限定スロット固定
     // =========================================================================
     private static final String BLOOD_TIDE_TEAM_NAME = "bb_blood_tide_highlight";
     private static final java.util.Set<Integer> HIGHLIGHTED_HOSTILE_IDS = new java.util.HashSet<>();
@@ -353,7 +441,6 @@ public class BenthosBathosClient {
 
         if (mc.gameMode.getPlayerMode() == net.minecraft.world.level.GameType.SURVIVAL
                 && player.hasEffect(ModEffects.SWELLING_BLOOD_TIDE)) {
-            // Fキー（オフハンド切り替え）の入力を消費して無効化
             mc.options.keySwapOffhand.setDown(false);
             while (mc.options.keySwapOffhand.consumeClick()) {
                 // 入力破棄

@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "benthosbathos:block/dynamic_magic_fire_0"
+  }
+}

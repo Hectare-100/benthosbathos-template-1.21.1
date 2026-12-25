@@ -18,16 +18,10 @@
   "spawners": {
     "monster": [
       {
-        "type": "minecraft:wither_skeleton",
-        "weight": 80,
-        "minCount": 2,
-        "maxCount": 4
-      },
-      {
-        "type": "irons_spellbooks:keeper",
-        "weight": 40,
+        "type": "irons_spellbooks:citadel_keeper",
+        "weight": 2,
         "minCount": 1,
-        "maxCount": 2
+        "maxCount": 1
       }
     ],
     "creature": [],

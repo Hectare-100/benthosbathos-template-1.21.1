@@ -3,32 +3,10 @@
   "generator": {
     "type": "benthosbathos:starfall",
     "biome_source": {
-      "type": "minecraft:multi_noise",
+      "type": "benthosbathos:starfall",
       "biomes": [
-        {
-          "biome": "benthosbathos:azure_hills",
-          "parameters": {
-            "temperature": -0.3,
-            "humidity": 0.0,
-            "continentalness": 0.0,
-            "erosion": 0.0,
-            "weirdness": 0.0,
-            "depth": 0.0,
-            "offset": 0.0
-          }
-        },
-        {
-          "biome": "benthosbathos:scorching_spires",
-          "parameters": {
-            "temperature": 0.5,
-            "humidity": 0.0,
-            "continentalness": 0.0,
-            "erosion": 0.0,
-            "weirdness": 0.0,
-            "depth": 0.0,
-            "offset": 0.0
-          }
-        }
+        "benthosbathos:azure_hills",
+        "benthosbathos:scorching_spires"
       ]
     }
   }

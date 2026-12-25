@@ -20,6 +20,7 @@ import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.BiomeSource;
+import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -31,14 +32,13 @@ import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * 星卸し（Starfall）単一ディメンション・開放型（height = 256 / Y = -64 ～ +191）
- * - 天井層        : +144 ～ +191 (別バイオーム・別構造として独立形成)
- * - 吹き抜け帯    : +48  ～ +143 (バイオームジェネレーターに委譲)
- * - 地上層        : -16  ～ +47  (バイオームジェネレーターに委譲)
- * - 地下層        : -64  ～ -17  (バイオームジェネレーターに委譲)
+ * 星卸し（Starfall）ディメンション用チャンクジェネレーター。
+ * - 全バイオーム境界は共通の基準波（baseWaveY）へ滑らかに収束する
+ * - 8x8グリッド上で計算した境界係数をバイリニア補間することで、4x4バイオームグリッドのギザギザを除去
  */
 public class StarfallChunkGenerator extends ChunkGenerator {
 
@@ -48,30 +48,36 @@ public class StarfallChunkGenerator extends ChunkGenerator {
             ).apply(instance, StarfallChunkGenerator::new)
     );
 
+    // 各バイオームジェネレーターから参照される基準Y座標
     public static final int CEILING_MIN_Y = 144;
     public static final int OPEN_SKY_MIN_Y = 48;
     public static final int GROUND_MIN_Y = -16;
 
-    private static final ResourceKey<Biome> SCORCHING_SPIRES_KEY = ResourceKey.create(
-            Registries.BIOME,
-            ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, "scorching_spires")
-    );
+    // バイオーム境界で使う共通の波（全バイオームが境界でこの高さへ収束する）
+    private static final double BASE_WAVE_CENTER_Y = 4.0;
+    private static final double BASE_WAVE_MACRO_AMP = 10.0;
+    private static final double BASE_WAVE_MICRO_AMP = 4.0;
+
+    // バイリニア補間用のグリッド間隔（16の約数にすることでチャンク境界と完全に一致させる）
+    private static final int BLEND_GRID_STEP = 8;
+    /** 境界からこの半径以内は完全に共通波（t = 0.0）とする安全帯 */
+    private static final int BORDER_CLEAR_RADIUS = 16;
+    /** 安全帯の外側で固有地形へ立ち上げる遷移リングの半径 */
+    private static final int[] BORDER_RAMP_RADII = {28, 40, 52};
 
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
     private static final BlockState BEDROCK = Blocks.BEDROCK.defaultBlockState();
-    private static final BlockState STONE = Blocks.DEEPSLATE.defaultBlockState();
-    private static final BlockState CEILING_STONE = Blocks.END_STONE.defaultBlockState();
-    private static final BlockState PILLAR_BLOCK = Blocks.BASALT.defaultBlockState();
-    private static final BlockState ABYSS_BLOCK = Blocks.OBSIDIAN.defaultBlockState();
-    private static final BlockState STAR_LIGHT = Blocks.SEA_LANTERN.defaultBlockState();
 
     private final SimplexNoise baseNoise;
     private final SimplexNoise detailNoise;
     private final SimplexNoise caveNoise;
 
-    // バイオーム別生成メカニズム
-    private final StarfallBiomeGenerator azureHillsGenerator = new AzureHillsGenerator();
-    private final StarfallBiomeGenerator scorchingSpiresGenerator = new ScorchingSpiresGenerator();
+    // バイオーム別生成メカニズム（追加時はここへ1行足す）
+    private final StarfallBiomeGenerator defaultGenerator = new AzureHillsGenerator();
+    private final Map<ResourceKey<Biome>, StarfallBiomeGenerator> biomeGenerators = Map.of(
+            biomeKey("azure_hills"), defaultGenerator,
+            biomeKey("scorching_spires"), new ScorchingSpiresGenerator()
+    );
 
     public StarfallChunkGenerator(BiomeSource biomeSource) {
         super(biomeSource);
@@ -80,9 +86,22 @@ public class StarfallChunkGenerator extends ChunkGenerator {
         this.caveNoise = new SimplexNoise(RandomSource.create(73513L));
     }
 
-    /**
-     * 座標 (wx, wz) のバイオームに応じた固有の生成メカニズムを返す。
-     */
+    private static ResourceKey<Biome> biomeKey(String path) {
+        return ResourceKey.create(
+                Registries.BIOME,
+                ResourceLocation.fromNamespaceAndPath(BenthosBathos.MODID, path)
+        );
+    }
+
+    private StarfallBiomeGenerator resolveBiomeGenerator(Holder<Biome> biome) {
+        if (biome == null) {
+            return defaultGenerator;
+        }
+        return biome.unwrapKey()
+                .map(biomeGenerators::get)
+                .orElse(defaultGenerator);
+    }
+
     private StarfallBiomeGenerator resolveBiomeGenerator(int wx, int wz, RandomState randomState) {
         if (randomState != null) {
             Holder<Biome> biome = this.biomeSource.getNoiseBiome(
@@ -91,11 +110,82 @@ public class StarfallChunkGenerator extends ChunkGenerator {
                     QuartPos.fromBlock(wz),
                     randomState.sampler()
             );
-            if (biome.is(SCORCHING_SPIRES_KEY)) {
-                return scorchingSpiresGenerator;
+            return resolveBiomeGenerator(biome);
+        }
+        return defaultGenerator;
+    }
+
+    /**
+     * 全バイオーム共通の基準高度（滑らかな波）。
+     */
+    private static double computeBaseWaveY(double macro, double micro) {
+        return BASE_WAVE_CENTER_Y + macro * BASE_WAVE_MACRO_AMP + micro * BASE_WAVE_MICRO_AMP;
+    }
+
+    /**
+     * 8x8グリッド交点における「バイオーム内部度（0.0 = 境界〜安全帯, 1.0 = 十分内側）」を返す。
+     */
+    private double computeCornerInteriorFactor(int gx, int gz, Climate.Sampler sampler) {
+        if (sampler == null) {
+            return 1.0;
+        }
+        Holder<Biome> centerBiome = this.biomeSource.getNoiseBiome(
+                QuartPos.fromBlock(gx),
+                QuartPos.fromBlock(0),
+                QuartPos.fromBlock(gz),
+                sampler
+        );
+
+        // 1. 安全帯（中心 + 半径8・16の8方向）に1点でも別バイオームがあれば完全に共通波（0.0）
+        int[] clearRadii = {8, BORDER_CLEAR_RADIUS};
+        for (int r : clearRadii) {
+            for (int i = 0; i < 8; i++) {
+                double angle = i * (Math.PI / 4.0);
+                int sx = (int) Math.round(gx + Math.cos(angle) * r);
+                int sz = (int) Math.round(gz + Math.sin(angle) * r);
+                Holder<Biome> sample = this.biomeSource.getNoiseBiome(
+                        QuartPos.fromBlock(sx),
+                        QuartPos.fromBlock(0),
+                        QuartPos.fromBlock(sz),
+                        sampler
+                );
+                if (!sample.equals(centerBiome)) {
+                    return 0.0;
+                }
             }
         }
-        return azureHillsGenerator;
+
+        // 2. 遷移帯（半径28・40・52の各8方向）の一致率を滑らかに立ち上げる
+        int matches = 0;
+        int total = BORDER_RAMP_RADII.length * 8;
+        for (int r : BORDER_RAMP_RADII) {
+            for (int i = 0; i < 8; i++) {
+                double angle = i * (Math.PI / 4.0);
+                int sx = (int) Math.round(gx + Math.cos(angle) * r);
+                int sz = (int) Math.round(gz + Math.sin(angle) * r);
+                Holder<Biome> sample = this.biomeSource.getNoiseBiome(
+                        QuartPos.fromBlock(sx),
+                        QuartPos.fromBlock(0),
+                        QuartPos.fromBlock(sz),
+                        sampler
+                );
+                if (sample.equals(centerBiome)) {
+                    matches++;
+                }
+            }
+        }
+        return smoothstep(matches / (double) total);
+    }
+
+    private static double bilerp(double c00, double c10, double c01, double c11, double fx, double fz) {
+        double x0 = c00 + (c10 - c00) * fx;
+        double x1 = c01 + (c11 - c01) * fx;
+        return x0 + (x1 - x0) * fz;
+    }
+
+    private static double smoothstep(double t) {
+        double c = Math.max(0.0, Math.min(1.0, t));
+        return c * c * (3.0 - 2.0 * c);
     }
 
     @Override
@@ -114,6 +204,20 @@ public class StarfallChunkGenerator extends ChunkGenerator {
         int chunkMinZ = chunk.getPos().getMinBlockZ();
         int minY = Math.max(chunk.getMinBuildHeight(), StarfallDimensions.MIN_Y);
         int maxY = Math.min(chunk.getMaxBuildHeight() - 1, StarfallDimensions.MAX_Y);
+        Climate.Sampler sampler = (randomState != null) ? randomState.sampler() : null;
+
+        // チャンク内の 8x8 グリッド交点（3x3 = 9点）で境界係数を事前計算
+        int gridNodes = (16 / BLEND_GRID_STEP) + 1;
+        double[][] cornerFactors = new double[gridNodes][gridNodes];
+        for (int gx = 0; gx < gridNodes; gx++) {
+            for (int gz = 0; gz < gridNodes; gz++) {
+                cornerFactors[gx][gz] = computeCornerInteriorFactor(
+                        chunkMinX + gx * BLEND_GRID_STEP,
+                        chunkMinZ + gz * BLEND_GRID_STEP,
+                        sampler
+                );
+            }
+        }
 
         BlockPos.MutableBlockPos worldPos = new BlockPos.MutableBlockPos();
         Heightmap oceanFloor = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.OCEAN_FLOOR_WG);
@@ -121,55 +225,82 @@ public class StarfallChunkGenerator extends ChunkGenerator {
 
         for (int lx = 0; lx < 16; lx++) {
             int wx = chunkMinX + lx;
+            int cellX = lx / BLEND_GRID_STEP;
+            double fx = (lx % BLEND_GRID_STEP) / (double) BLEND_GRID_STEP;
+
             for (int lz = 0; lz < 16; lz++) {
                 int wz = chunkMinZ + lz;
+                int cellZ = lz / BLEND_GRID_STEP;
+                double fz = (lz % BLEND_GRID_STEP) / (double) BLEND_GRID_STEP;
 
-                StarfallBiomeGenerator biomeGen = resolveBiomeGenerator(wx, wz, randomState);
+                // バイリニア補間された連続的なブレンド係数（0.0〜1.0）
+                double blendT = bilerp(
+                        cornerFactors[cellX][cellZ],
+                        cornerFactors[cellX + 1][cellZ],
+                        cornerFactors[cellX][cellZ + 1],
+                        cornerFactors[cellX + 1][cellZ + 1],
+                        fx, fz
+                );
+
+                Holder<Biome> currentBiome = (sampler != null)
+                        ? this.biomeSource.getNoiseBiome(
+                        QuartPos.fromBlock(wx),
+                        QuartPos.fromBlock(0),
+                        QuartPos.fromBlock(wz),
+                        sampler
+                )
+                        : null;
+
+                StarfallBiomeGenerator biomeGen = resolveBiomeGenerator(currentBiome);
 
                 double macro = baseNoise.getValue(wx * 0.005, wz * 0.005);
                 double micro = detailNoise.getValue(wx * 0.022, wz * 0.022);
 
-                // 巨柱（バイオームが許可している場合のみ生成）
-                double pillarMask = baseNoise.getValue(wx * 0.011 + 100.0, wz * 0.011 - 100.0);
-                boolean isMegaPillar = pillarMask > 0.72 && biomeGen.allowMegaPillar(wx, wz, pillarMask);
+                int groundTopY;
+                if (blendT <= 0.0) {
+                    // 安全帯の中は計算コストを省きつつ 100% 共通波にする
+                    groundTopY = (int) Math.round(computeBaseWaveY(macro, micro));
+                } else {
+                    int rawBiomeTopY;
+                    if (biomeGen instanceof ScorchingSpiresGenerator spiresGen && sampler != null) {
+                        rawBiomeTopY = spiresGen.getGroundTopYWithBiome(wx, wz, this.biomeSource, sampler);
+                    } else {
+                        rawBiomeTopY = biomeGen.getGroundTopY(wx, wz, macro, micro);
+                    }
 
-                // 地上⇄地下を貫く縦穴（シンクホール）
-                boolean isSinkhole = false;
-
-                // 地上・天井の基準高度
-                int groundTopY = biomeGen.getGroundTopY(wx, wz, macro, micro);
-                int ceilingBottomY = (int) Math.round(162.0 + macro * 14.0 + micro * 8.0);
-                boolean isCeilingGap = (macro < -0.58 && micro < 0.1);
+                    if (blendT >= 1.0) {
+                        groundTopY = rawBiomeTopY;
+                    } else {
+                        double baseWaveY = computeBaseWaveY(macro, micro);
+                        groundTopY = (int) Math.round(baseWaveY + (rawBiomeTopY - baseWaveY) * blendT);
+                    }
+                }
 
                 boolean previousWasAir = true;
 
                 for (int y = maxY; y >= minY; y--) {
-                    BlockState state = AIR;
+                    BlockState state;
 
                     if (y <= StarfallDimensions.MIN_Y + 1) {
                         state = BEDROCK;
-                    } else if (y <= StarfallDimensions.MIN_Y + 5) {
-                        state = (micro > -0.2 || y <= StarfallDimensions.MIN_Y + 2) ? ABYSS_BLOCK : STONE;
-                    } else if (isMegaPillar && y >= GROUND_MIN_Y && y <= StarfallDimensions.MAX_Y) {
-                        double edgeNoise = detailNoise.getValue(wx * 0.04, y * 0.03 + wz * 0.04);
-                        if (pillarMask + edgeNoise * 0.06 > 0.71) {
-                            state = PILLAR_BLOCK;
-                        }
-                    } else if (y >= CEILING_MIN_Y) {
-                        // 天井層：地上バイオームとは独立して形成（仮実装）
-                        if (!isCeilingGap && y >= ceilingBottomY) {
-                            boolean isUnderside = (y == ceilingBottomY);
-                            state = (isUnderside && micro > 0.62) ? STAR_LIGHT : CEILING_STONE;
-                        }
                     } else if (y >= OPEN_SKY_MIN_Y) {
-                        // 吹き抜け帯：バイオーム固有ロジック
-                        state = biomeGen.getOpenSkyBlock(wx, y, wz, previousWasAir, macro, micro, caveNoise, AIR);
+                        if (biomeGen instanceof ScorchingSpiresGenerator spiresGen && sampler != null) {
+                            state = spiresGen.getOpenSkyBlockWithBiome(
+                                    wx, y, wz, this.biomeSource, sampler, AIR
+                            );
+                        } else {
+                            state = biomeGen.getOpenSkyBlock(wx, y, wz, previousWasAir, macro, micro, caveNoise, AIR);
+                        }
                     } else if (y >= GROUND_MIN_Y) {
-                        // 地上層：バイオーム固有ロジック
-                        state = biomeGen.getGroundBlock(wx, y, wz, groundTopY, isSinkhole, previousWasAir, macro, micro, AIR);
+                        if (biomeGen instanceof ScorchingSpiresGenerator spiresGen && sampler != null) {
+                            state = spiresGen.getGroundBlockWithBiome(
+                                    wx, y, wz, groundTopY, micro, AIR, this.biomeSource, sampler
+                            );
+                        } else {
+                            state = biomeGen.getGroundBlock(wx, y, wz, groundTopY, false, previousWasAir, macro, micro, AIR);
+                        }
                     } else {
-                        // 地下層：バイオーム固有ロジック
-                        state = biomeGen.getUndergroundBlock(wx, y, wz, isSinkhole, macro, micro, caveNoise, detailNoise, AIR);
+                        state = biomeGen.getUndergroundBlock(wx, y, wz, false, macro, micro, caveNoise, detailNoise, AIR);
                     }
 
                     if (state != AIR) {
@@ -183,11 +314,19 @@ public class StarfallChunkGenerator extends ChunkGenerator {
                     }
                 }
 
-                // 列単位の装飾（結晶クラスタや高純度結晶など）
-                biomeGen.decorateColumn(
-                        chunk, worldPos, oceanFloor, worldSurface,
-                        lx, lz, wx, wz, groundTopY, isSinkhole, micro, detailNoise
-                );
+                // 列単位の装飾（結晶クラスタや静的魔性堆積物・燃え殻の残渣など）
+                if (biomeGen instanceof ScorchingSpiresGenerator spiresGen && sampler != null) {
+                    spiresGen.decorateColumnWithBiome(
+                            chunk, worldPos, oceanFloor, worldSurface,
+                            lx, lz, wx, wz, groundTopY, false, micro, detailNoise,
+                            this.biomeSource, sampler
+                    );
+                } else {
+                    biomeGen.decorateColumn(
+                            chunk, worldPos, oceanFloor, worldSurface,
+                            lx, lz, wx, wz, groundTopY, false, micro, detailNoise
+                    );
+                }
             }
         }
 

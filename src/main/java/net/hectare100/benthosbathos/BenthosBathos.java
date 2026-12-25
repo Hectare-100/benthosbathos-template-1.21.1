@@ -4,7 +4,9 @@ import com.mojang.logging.LogUtils;
 import com.mojang.serialization.MapCodec;
 import io.redspace.ironsspellbooks.api.registry.SchoolRegistry;
 import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
+import io.redspace.ironsspellbooks.api.spells.SpellRarity;
 import net.hectare100.benthosbathos.entity.InnocentAbyssEntity;
+import net.hectare100.benthosbathos.item.RainbowParchmentItem;
 import net.hectare100.benthosbathos.registry.*;
 import net.hectare100.benthosbathos.world.ModChunkGenerators;
 import net.hectare100.benthosbathos.worldgen.BlackSeaBiomeSource;
@@ -57,7 +59,18 @@ public class BenthosBathos {
                     .displayItems((parameters, output) -> {
                         // 1. 通常アイテム（BlockItem以外）を先頭に表示
                         ModItems.ITEMS.getEntries().forEach(item -> {
-                            if (!(item.get() instanceof BlockItem)) {
+                            if (item.get() == ModItems.RAINBOW_PARCHMENT.get()) {
+                                // 虹色の羊皮紙は5レアリティすべてを並べて表示
+                                for (SpellRarity rarity : new SpellRarity[]{
+                                        SpellRarity.COMMON,
+                                        SpellRarity.UNCOMMON,
+                                        SpellRarity.RARE,
+                                        SpellRarity.EPIC,
+                                        SpellRarity.LEGENDARY
+                                }) {
+                                    output.accept(RainbowParchmentItem.createForRarity(item.get(), rarity));
+                                }
+                            } else if (!(item.get() instanceof BlockItem)) {
                                 output.accept(item.get());
                             }
                         });

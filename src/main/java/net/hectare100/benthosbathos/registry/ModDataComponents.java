@@ -132,4 +132,12 @@ public class ModDataComponents {
     public static void register(IEventBus eventBus) {
         DATA_COMPONENTS.register(eventBus);
     }
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<String>> PARCHMENT_RARITY =
+            DATA_COMPONENTS.register("parchment_rarity", () ->
+                    DataComponentType.<String>builder()
+                            .persistent(Codec.STRING)
+                            .networkSynchronized(ByteBufCodecs.STRING_UTF8)
+                            .build()
+            );
 }
